@@ -1,0 +1,418 @@
+{
+  "pdk_id": "tsmc28hpc_1p9m_template",
+  "display_name": "Generic 28nm HPC+/HKC+ RF (1P9M/1P10M 模板)",
+  "foundry": "Generic 28nm Class",
+  "node_nm": 28,
+  "transistor_arch": "Planar_HKMG_Bulk",
+  "metal_option": "1P10M_2UTM_AP",
+  "verified_on_silicon_pdk": false,
+  "grid": {
+    "mfg_grid_um": 0.005,
+    "fin_pitch_um": 0.005,
+    "chipb_base_um": 0.0,
+    "chipb_step_um": 0.005,
+    "enforce_45deg_skew": true
+  },
+  "devices": {
+    "core_vdd_v": 0.9,
+    "core_soa_max_v": 1.0,
+    "io_vdd_v": 1.8,
+    "io_soa_max_v": 1.98,
+    "legal_short_l_nm": [
+      30,
+      35,
+      40
+    ],
+    "legal_long_l_range_nm": [
+      30,
+      5000
+    ],
+    "forbidden_cell_regex": "do_not_use",
+    "whitelisted_dummy_cells": [],
+    "requires_sub_dnw_for_elevated_nmos": true
+  },
+  "metal_stack": {
+    "top_coil_layer": "M9",
+    "second_coil_layer": "M8",
+    "underpass_layer": "M7",
+    "pad_layer": "AP",
+    "forbid_pad_layer_in_coil": true,
+    "forbidden_stack_layers": [],
+    "top_via_layer": "VIA8",
+    "second_via_layer": "VIA7",
+    "via_cut_um": 0.36,
+    "via_array_space_um": 0.45,
+    "via_array_space_min_um": 0.4,
+    "dub_keepout_layers": [
+      "DMEXCL",
+      "IND_DMYBLK"
+    ],
+    "cpw_l_ph_per_um": 0.6,
+    "cpw_c_ff_per_um": 0.11,
+    "hbm_width_um_per_kv": 0.85,
+    "coil_w_min_um": 1.0,
+    "coil_w_max_unslotted_um": 12.0
+  },
+  "em_rules_110c": {
+    "M1": {
+      "j_dc": 2.2,
+      "rms_a": 4.5,
+      "rms_b": 0.1,
+      "w_min": 0.05,
+      "w_max": 3.0,
+      "rule": "28_M1_EM"
+    },
+    "M2": {
+      "j_dc": 2.2,
+      "rms_a": 4.5,
+      "rms_b": 0.1,
+      "w_min": 0.05,
+      "w_max": 3.0,
+      "rule": "28_M2_EM"
+    },
+    "M7": {
+      "j_dc": 4.8,
+      "rms_a": 6.0,
+      "rms_b": 1.0,
+      "w_min": 0.2,
+      "w_max": 10.0,
+      "rule": "28_M7_EM"
+    },
+    "M8": {
+      "j_dc": 9.5,
+      "rms_a": 13.0,
+      "rms_b": 4.0,
+      "w_min": 0.8,
+      "w_max": 12.0,
+      "rule": "28_M8_EM"
+    },
+    "M9": {
+      "j_dc": 11.0,
+      "rms_a": 15.0,
+      "rms_b": 5.0,
+      "w_min": 1.0,
+      "w_max": 12.0,
+      "rule": "28_M9_EM"
+    }
+  },
+  "eda_paths": {
+    "emx_proc": "",
+    "calibre_drc": "",
+    "layer_map": ""
+  },
+  "notes": "28nm 平面 HKMG 通用模板（请根据实际 0925/0918 IO 电压 1.8V vs 2.5V 及金属栈导入实测值）。",
+  "layer_palette": [
+    {
+      "name": "DNW",
+      "label": "DNW 深N阱",
+      "group": "well",
+      "color": "#7c3aed",
+      "alpha": 0.16,
+      "pattern": "cross",
+      "z": 1
+    },
+    {
+      "name": "NW",
+      "label": "NW N阱",
+      "group": "well",
+      "color": "#a855f7",
+      "alpha": 0.18,
+      "pattern": "hatch45",
+      "z": 2
+    },
+    {
+      "name": "OD2",
+      "label": "OD2 1.8V厚氧",
+      "group": "well",
+      "color": "#eab308",
+      "alpha": 0.12,
+      "pattern": "outline",
+      "z": 3
+    },
+    {
+      "name": "NP",
+      "label": "NP N+注入",
+      "group": "well",
+      "color": "#22c55e",
+      "alpha": 0.1,
+      "pattern": "dots",
+      "z": 3
+    },
+    {
+      "name": "PP",
+      "label": "PP P+注入",
+      "group": "well",
+      "color": "#f97316",
+      "alpha": 0.1,
+      "pattern": "dots",
+      "z": 3
+    },
+    {
+      "name": "LVT",
+      "label": "LVT 低阈值",
+      "group": "well",
+      "color": "#34d399",
+      "alpha": 0.08,
+      "pattern": "outline",
+      "z": 4
+    },
+    {
+      "name": "HVT",
+      "label": "HVT 高阈值",
+      "group": "well",
+      "color": "#fb923c",
+      "alpha": 0.08,
+      "pattern": "outline",
+      "z": 4
+    },
+    {
+      "name": "OD",
+      "label": "OD 有源区",
+      "group": "feol",
+      "color": "#22c55e",
+      "alpha": 0.66,
+      "pattern": "solid",
+      "z": 5
+    },
+    {
+      "name": "RPO",
+      "label": "RPO 电阻阻挡",
+      "group": "feol",
+      "color": "#fb7185",
+      "alpha": 0.42,
+      "pattern": "hatch135",
+      "z": 6
+    },
+    {
+      "name": "PO",
+      "label": "PO 多晶栅",
+      "group": "feol",
+      "color": "#ef4444",
+      "alpha": 0.88,
+      "pattern": "solid",
+      "z": 7
+    },
+    {
+      "name": "CO",
+      "label": "CO 接触孔",
+      "group": "via",
+      "color": "#f8fafc",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 10
+    },
+    {
+      "name": "M1",
+      "label": "M1",
+      "group": "metal",
+      "color": "#3b82f6",
+      "alpha": 0.74,
+      "pattern": "hatch45",
+      "z": 11
+    },
+    {
+      "name": "VIA1",
+      "label": "VIA1",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 12
+    },
+    {
+      "name": "M2",
+      "label": "M2",
+      "group": "metal",
+      "color": "#ec4899",
+      "alpha": 0.74,
+      "pattern": "hatch135",
+      "z": 13
+    },
+    {
+      "name": "VIA2",
+      "label": "VIA2",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 14
+    },
+    {
+      "name": "M3",
+      "label": "M3",
+      "group": "metal",
+      "color": "#10b981",
+      "alpha": 0.72,
+      "pattern": "hatch45",
+      "z": 15
+    },
+    {
+      "name": "VIA3",
+      "label": "VIA3",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 16
+    },
+    {
+      "name": "M4",
+      "label": "M4",
+      "group": "metal",
+      "color": "#f59e0b",
+      "alpha": 0.72,
+      "pattern": "hatch135",
+      "z": 17
+    },
+    {
+      "name": "VIA4",
+      "label": "VIA4",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 18
+    },
+    {
+      "name": "M5",
+      "label": "M5",
+      "group": "metal",
+      "color": "#8b5cf6",
+      "alpha": 0.72,
+      "pattern": "hatch45",
+      "z": 19
+    },
+    {
+      "name": "VIA5",
+      "label": "VIA5",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 20
+    },
+    {
+      "name": "M6",
+      "label": "M6",
+      "group": "metal",
+      "color": "#06b6d4",
+      "alpha": 0.74,
+      "pattern": "hatch135",
+      "z": 21
+    },
+    {
+      "name": "VIA6",
+      "label": "VIA6",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 22
+    },
+    {
+      "name": "M7",
+      "label": "M7",
+      "group": "metal",
+      "color": "#f97316",
+      "alpha": 0.76,
+      "pattern": "hatch45",
+      "z": 23
+    },
+    {
+      "name": "VIA7",
+      "label": "VIA7",
+      "group": "via",
+      "color": "#fde68a",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 24
+    },
+    {
+      "name": "M8",
+      "label": "M8 超厚1",
+      "group": "metal",
+      "color": "#f59e0b",
+      "alpha": 0.82,
+      "pattern": "hatch135",
+      "z": 26
+    },
+    {
+      "name": "VIA8",
+      "label": "VIA8",
+      "group": "via",
+      "color": "#fef08a",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 27
+    },
+    {
+      "name": "M9",
+      "label": "M9 顶电感层",
+      "group": "metal",
+      "color": "#fde047",
+      "alpha": 0.86,
+      "pattern": "solid",
+      "z": 29
+    },
+    {
+      "name": "RV",
+      "label": "RV 顶铝孔",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 30
+    },
+    {
+      "name": "AP",
+      "label": "AP 铝焊盘",
+      "group": "metal",
+      "color": "#cbd5e1",
+      "alpha": 0.78,
+      "pattern": "cross",
+      "z": 31
+    },
+    {
+      "name": "DMEXCL",
+      "label": "DMEXCL 禁填区",
+      "group": "keepout",
+      "color": "#fb923c",
+      "alpha": 0.1,
+      "pattern": "outline",
+      "z": 32
+    },
+    {
+      "name": "VIA",
+      "label": "VIA 通用孔",
+      "group": "via",
+      "color": "#f8fafc",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 33
+    }
+  ],
+  "gds_layer_map": {
+    "6:0": "OD",
+    "3:0": "NW",
+    "166:0": "DNW",
+    "17:0": "PO",
+    "30:0": "CO",
+    "31:0": "M1",
+    "32:0": "M2",
+    "33:0": "M3",
+    "34:0": "M4",
+    "35:0": "M5",
+    "36:0": "M6",
+    "37:0": "M7",
+    "38:0": "M8",
+    "39:0": "M9",
+    "74:0": "AP"
+  },
+  "signoff_decks": {
+    "drc_deck": "<PDK_ROOT>/Calibre/DRC/tsmc28hpc.drc",
+    "ant_deck": "<PDK_ROOT>/Calibre/DRC/tsmc28hpc.ant",
+    "lvs_deck": "<PDK_ROOT>/Calibre/LVS/tsmc28hpc.lvs",
+    "starrc_nxtgrd": "<PDK_ROOT>/StarRC/TYPICAL.nxtgrd",
+    "pex_corner": "TYPICAL"
+  }
+}

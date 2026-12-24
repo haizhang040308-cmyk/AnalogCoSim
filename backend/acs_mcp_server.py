@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+acs_mcp_server.py — Zero-Dependency Standard MCP (Model Context Protocol) Server
+for AnalogCoSim (JSON-RPC 2.0 over stdio).
+
+Allows ANY MCP-compatible LLM harness — Antigravity, Claude Code, Cursor, Windsurf,
+or DeepSeek Harness (HarnessAMS) — to call AnalogCoSim's deterministic post-layout
+audit, StarRC .spf parasitic ablation, Calibre ERC classifier, GDSII reader,
+Touchstone .s2p inspector, GSGSG T-Coil optimizer, 0-PDK self-check, and always-on
+safety fence WITHOUT locking into a single vendor runtime!
+
+Zero third-party dependencies (100% Python 3 stdlib).
+"""
+from __future__ import annotations
+
+import json
+import pathlib
+import sys
+from typing import Any, Dict, List, Optional
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from backend.acs_selfcheck import run_zero_pdk_selfcheck
+from backend.auto_ind_gen_v4 import optimize_gsgsg_tcoil
+from backend.bus_supervisor import (
+    audit_block_a_active,
+    audit_block_b_emx,
+    audit_block_c_topsim,
+    audit_block_p_presim,
+    classify_erc_findings,
+)
+from backend.pdk_manager import PROFILES_DIR, load_pdk_profile
+from backend.pex_emx_co_inspector import (
+    generate_ablation_spf,
+    parse_dspf_parasitics,
+    parse_touchstone_file,
+)
+from backend.presim_parasitic_predictor import (
+    calibrate_predictor_from_spf,
+    generate_pex_surrogate_netlist,
+    predict_node_parasitics,
+)
+from backend.safety_fence import check_tool_call_safety
+from backend.signoff_manager import parse_gds_bytes_to_colayout_state
+
+SERVER_INFO = {
+    "name": "analogcosim-mcp",
+    "version": "1.0.0",
+}
+PROTOCOL_VERSION = "2024-11-05"
+
+TOOL_SPECS: List[Dict[str, Any]] = [
+    {
+        "name": "acs_selfcheck",
+        "description": "Run AnalogCoSim 6-stage zero-PDK golden self-check (runtime, open PDKs, GDSII, SPF ablation, D-Supervisor 2-round fuse, safety fence).",
+        "inputSchema": {"type": "object", "properties": {}, "required": []},
+    },
+    {
+        "name": "acs_parse_spf_and_ablate",
+        "description": "Parse a StarRC/Calibre DSPF (.spf) netlist to compute Dijkstra equivalent R_eff, C_gnd, C_cpl, top coupling aggressors, and optionally generate a C_ONLY, R_ONLY, or NO_C_<NET> ablation netlist.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "spf_text": {"type": "string", "description": "Raw DSPF .spf text (or supply spf_path)."},
+                "spf_path": {"type": "string", "description": "Path to a local .spf file."},
+                "ablation_mode": {"type": "string", "enum": ["NONE", "C_ONLY", "R_ONLY", "NO_C_NET"], "default": "NONE"},
+                "target_net": {"type": "string", "description": "Target net name when ablation_mode=NO_C_NET."},
+            },
+        },
+    },
+    {
+        "name": "acs_classify_calibre_erc",
+        "description": "Classify Calibre LVS/ERC findings into 4 buckets: REAL_HAZARD (Soft-Connect/Floating Well/Missing Tap), KNOWN_DUMMY, INFO, and UNCLASSIFIED.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "lvs_report_text": {"type": "string", "description": "Calibre .lvs.report / ERC summary text."},
+                "lvs_report_path": {"type": "string", "description": "Optional path to local .lvs.report file."},
+            },
+        },
+    },
+    {
+        "name": "acs_audit_block_signoff",
+        "description": "Run AnalogCoSim's Independent Read-Only Supervisor (D) hard-evidence audit for block P_PRE_SIM, A_ACTIVE_LAYOUT, B_EMX_PASSIVE, or C_TOP_POSTSIM (anti-fake-postsim 4-factor check).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "block_id": {"type": "string", "enum": ["P_PRE_SIM", "A_ACTIVE_LAYOUT", "B_EMX_PASSIVE", "C_TOP_POSTSIM"]},
+                "evidence": {"type": "object", "description": "Structured evidence dictionary for the selected block."},
+            },
+            "required": ["block_id", "evidence"],
+        },
+    },
+    {
+        "name": "acs_inspect_touchstone_s2p",
+        "description": "Parse a Touchstone .s2p file to verify passivity (max |S| <= 1) and extract differential L(f), Q(f), SRF, and insertion loss.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "s2p_path": {"type": "string", "description": "Path to a local .s2p Touchstone file."},
+            },
+            "required": ["s2p_path"],
+        },
+    },
+    {
+        "name": "acs_optimize_gsgsg_tcoil",
+        "description": "Synthesize a GSGSG-aware (100/125/150 um pitch) MFED Bridged T-Coil with CPW launch inductance absorption, EM/HBM metal width, and PDK-generic SKILL call.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "gsgsg_pitch_um": {"type": "number", "default": 100.0},
+                "role": {"type": "string", "enum": ["RX_IN", "TX_OUT"], "default": "RX_IN"},
+                "c_pad_ff": {"type": "number", "default": 30.0},
+                "c_esd_ff": {"type": "number", "default": 50.0},
+                "c_load_ff": {"type": "number", "default": 40.0},
+                "pdk_id": {"type": "string", "default": "sky130_1p5m_open"},
+            },
+        },
+    },
+    {
+        "name": "acs_parse_gds_summary",
+        "description": "Read a binary GDSII (.gds) file in pure Python without Virtuoso, returning top cell, bounding box, shape/label counts, and per-layer breakdown.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "gds_path": {"type": "string", "description": "Path to local binary .gds file."},
+                "pdk_id": {"type": "string", "default": "sky130_1p5m_open"},
+            },
+            "required": ["gds_path"],
+        },
+    },
+    {
+        "name": "acs_check_safety_fence",
+        "description": "Test a proposed tool command or file path against AnalogCoSim's always-on PDK, credential, bare-SSH, and .cdslck safety red lines.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "tool_name": {"type": "string"},
+                "args": {"type": "object"},
+            },
+            "required": ["tool_name"],
+        },
+    },
+    {
+        "name": "acs_predict_presim_parasitics",
+        "description": "Layout-Aware Pre-Sim Parasitic Perception: predict TYPICAL/RCMAX wire R, C_gnd, C_cpl, iso-width (m, nf) gate R_g*C_in sweet spot, predicted -3 dB BW impact, switchable pex_surrogate.scs netlist, and optional real-SPF calibration before drawing layout.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "net_name": {"type": "string", "default": "MID_P"},
+                "pdk_id": {"type": "string", "default": "sky130_1p5m_open"},
+                "wire_len_um": {"type": "number", "default": 65.0},
+                "wire_width_um": {"type": "number", "default": 1.2},
+                "neighbor_spacing_um": {"type": "number", "default": 0.6},
+                "overlap_len_um": {"type": "number", "default": 28.0},
+                "r_load_ohm": {"type": "number", "default": 180.0},
+                "c_intrinsic_ff": {"type": "number", "default": 110.0},
+                "l_peak_ph": {"type": "number", "default": 1150.0},
+                "m_mult": {"type": "integer", "default": 2},
+                "nf_fingers": {"type": "integer", "default": 16},
+                "w_finger_um": {"type": "number", "default": 2.0},
+                "dual_gate_strap": {"type": "boolean", "default": True},
+                "include_surrogate_scs": {"type": "boolean", "default": True},
+                "calibrate_spf_path": {"type": "string", "description": "Optional extracted .spf file to calibrate predictor against real silicon layout."},
+            },
+        },
+    },
+]
+
+
+def _safe_read_text(path_str: str) -> str:
+    chk = check_tool_call_safety("read_file", {"path": path_str})
+    if not chk["allowed"]:
+        raise PermissionError(f"[{chk['rule_id']}] {chk['reason']}")
+    p = pathlib.Path(path_str)
+    if not p.is_file():
+        raise FileNotFoundError(f"File not found: {path_str}")
+    return p.read_text(encoding="utf-8", errors="replace")
+
+
+def execute_mcp_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    args = arguments or {}
+    # Pre-execute always-on safety fence on every tool call (except the fence tester itself)
+    if name != "acs_check_safety_fence":
+        fence = check_tool_call_safety(name, args)
+        if not fence["allowed"]:
+            return {"ok": False, "blocked_by_safety_fence": True, **fence}
+
+    if name == "acs_selfcheck":
+        return run_zero_pdk_selfcheck()
+
+    if name == "acs_parse_spf_and_ablate":
+        spf_text = args.get("spf_text") or ""
+        if not spf_text and args.get("spf_path"):
+            spf_text = _safe_read_text(str(args["spf_path"]))
+        parsed = parse_dspf_parasitics(spf_text)
+        mode = str(args.get("ablation_mode", "NONE")).upper()
+        ablation_preview = ""
+        if mode in ("C_ONLY", "R_ONLY", "NO_C_NET"):
+            ab_full = generate_ablation_spf(spf_text, mode=mode, target_net=str(args.get("target_net", "")))
+            ablation_preview = ab_full[:2000]
+        return {
+            "ok": True,
+            "net_count": parsed.get("net_count", len(parsed.get("nets", []))),
+            "top_nets": parsed.get("nets", [])[:10],
+            "ablation_mode": mode,
+            "ablation_preview": ablation_preview,
+        }
+
+    if name == "acs_classify_calibre_erc":
+        txt = args.get("lvs_report_text") or ""
+        if not txt and args.get("lvs_report_path"):
+            txt = _safe_read_text(str(args["lvs_report_path"]))
+        return {"ok": True, **classify_erc_findings(txt)}
+
+    if name == "acs_audit_block_signoff":
+        bid = str(args.get("block_id", "")).upper()
+        ev = args.get("evidence") or {}
+        if bid == "P_PRE_SIM":
+            return {"ok": True, **audit_block_p_presim(ev)}
+        if bid == "A_ACTIVE_LAYOUT":
+            return {"ok": True, **audit_block_a_active(ev)}
+        if bid == "B_EMX_PASSIVE":
+            return {"ok": True, **audit_block_b_emx(ev)}
+        if bid == "C_TOP_POSTSIM":
+            return {"ok": True, **audit_block_c_topsim(ev)}
+        raise ValueError(f"Unknown block_id: {bid}")
+
+    if name == "acs_inspect_touchstone_s2p":
+        s2p_path = str(args["s2p_path"])
+        chk = check_tool_call_safety("read_file", {"path": s2p_path})
+        if not chk["allowed"]:
+            raise PermissionError(f"[{chk['rule_id']}] {chk['reason']}")
+        res = parse_touchstone_file(pathlib.Path(s2p_path))
+        return {"ok": True, **res}
+
+    if name == "acs_optimize_gsgsg_tcoil":
+        pdk_id = str(args.get("pdk_id", "sky130_1p5m_open"))
+        pdk = load_pdk_profile(pdk_id, PROFILES_DIR)
+        res = optimize_gsgsg_tcoil(
+            gsgsg_pitch_um=float(args.get("gsgsg_pitch_um", 100.0)),
+            role=str(args.get("role", "RX_IN")),
+            c_pad_ff=float(args.get("c_pad_ff", 30.0)),
+            c_esd_ff=float(args.get("c_esd_ff", 50.0)),
+            c_load_ff=float(args.get("c_load_ff", 40.0)),
+            pdk_profile=pdk,
+        )
+        return {"ok": True, **res}
+
+    if name == "acs_parse_gds_summary":
+        gds_path = str(args["gds_path"])
+        chk = check_tool_call_safety("read_file", {"path": gds_path})
+        if not chk["allowed"]:
+            raise PermissionError(f"[{chk['rule_id']}] {chk['reason']}")
+        p = pathlib.Path(gds_path)
+        if not p.is_file():
+            raise FileNotFoundError(f"GDS file not found: {gds_path}")
+        pdk = load_pdk_profile(str(args.get("pdk_id", "sky130_1p5m_open")), PROFILES_DIR)
+        st = parse_gds_bytes_to_colayout_state(p.read_bytes(), active_pdk=pdk, source_path=str(p))
+        layer_counts: Dict[str, int] = {}
+        for sh in st.get("oa_shapes", []):
+            lyr = str(sh.get("l") or sh.get("layer") or "UNK")
+            layer_counts[lyr] = layer_counts.get(lyr, 0) + 1
+        return {
+            "ok": True,
+            "top_cell": st.get("project", {}).get("top_core", ""),
+            "die_bbox_um": st.get("project", {}).get("die_bbox", []),
+            "shape_count": len(st.get("oa_shapes", [])),
+            "label_count": len(st.get("oa_labels", [])),
+            "layer_counts": layer_counts,
+        }
+
+    if name == "acs_check_safety_fence":
+        return check_tool_call_safety(str(args.get("tool_name", "")), args.get("args") or {})
+
+    if name == "acs_predict_presim_parasitics":
+        pred = predict_node_parasitics(
+            net_name=str(args.get("net_name", "MID_P")),
+            pdk_id=str(args.get("pdk_id", "sky130_1p5m_open")),
+            wire_len_um=float(args.get("wire_len_um", 65.0)),
+            wire_width_um=float(args.get("wire_width_um", 1.2)),
+            neighbor_spacing_um=float(args.get("neighbor_spacing_um", 0.6)),
+            overlap_len_um=float(args.get("overlap_len_um", 28.0)),
+            r_load_ohm=float(args.get("r_load_ohm", 180.0)),
+            c_intrinsic_ff=float(args.get("c_intrinsic_ff", 110.0)),
+            l_peak_ph=float(args.get("l_peak_ph", 1150.0)),
+            m_mult=int(args.get("m_mult", 2)),
+            nf_fingers=int(args.get("nf_fingers", 16)),
+            w_finger_um=float(args.get("w_finger_um", 2.0)),
+            dual_gate_strap=bool(args.get("dual_gate_strap", True)),
+        )
+        out: Dict[str, Any] = {"ok": True, "prediction": pred}
+        if args.get("include_surrogate_scs", True):
+            out["surrogate_scs"] = generate_pex_surrogate_netlist([pred], corner="rcmax")
+        if args.get("calibrate_spf_path"):
+            spf_txt = _safe_read_text(str(args["calibrate_spf_path"]))
+            out["calibration"] = calibrate_predictor_from_spf(pred, spf_txt, corner="rcmax")
+        return out
+
+    raise ValueError(f"Unknown MCP tool: {name}")
+
+
+def handle_jsonrpc_message(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Pure-function JSON-RPC 2.0 handler (also directly unit-testable without subprocess)."""
+    req_id = msg.get("id")
+    method = msg.get("method", "")
+    params = msg.get("params") or {}
+
+    if method == "notifications/initialized":
+        return None
+
+    try:
+        if method == "initialize":
+            result = {
+                "protocolVersion": PROTOCOL_VERSION,
+                "capabilities": {"tools": {}},
+                "serverInfo": SERVER_INFO,
+            }
+        elif method == "ping":
+            result = {}
+        elif method == "tools/list":
+            result = {"tools": TOOL_SPECS}
+        elif method == "tools/call":
+            tname = params.get("name", "")
+            targs = params.get("arguments") or {}
+            out = execute_mcp_tool(tname, targs)
+            result = {
+                "content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False, indent=2)}],
+                "isError": not bool(out.get("ok", out.get("allowed", True))),
+            }
+        else:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32601, "message": f"Method not found: {method}"},
+            }
+        return {"jsonrpc": "2.0", "id": req_id, "result": result}
+    except Exception as exc:
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32000, "message": str(exc)},
+        }
+
+
+def serve_stdio() -> None:
+    """Run MCP server over stdin/stdout (supports both NDJSON and Content-Length framing)."""
+    stdin = sys.stdin.buffer
+    stdout = sys.stdout.buffer
+    while True:
+        line = stdin.readline()
+        if not line:
+            break
+        s = line.decode("utf-8", errors="replace").strip()
+        if not s:
+            continue
+        if s.lower().startswith("content-length:"):
+            length = int(s.split(":", 1)[1].strip())
+            while True:
+                hdr = stdin.readline()
+                if not hdr or hdr in (b"\r\n", b"\n"):
+                    break
+            body = stdin.read(length).decode("utf-8", errors="replace")
+            msg = json.loads(body)
+            resp = handle_jsonrpc_message(msg)
+            if resp is not None:
+                raw = json.dumps(resp, ensure_ascii=False).encode("utf-8")
+                stdout.write(f"Content-Length: {len(raw)}\r\n\r\n".encode("ascii") + raw)
+                stdout.flush()
+        else:
+            msg = json.loads(s)
+            resp = handle_jsonrpc_message(msg)
+            if resp is not None:
+                stdout.write((json.dumps(resp, ensure_ascii=False) + "\n").encode("utf-8"))
+                stdout.flush()
+
+
+if __name__ == "__main__":
+    serve_stdio()

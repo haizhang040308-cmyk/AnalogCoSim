@@ -1,0 +1,20 @@
+{
+  "active_server_id": "local_only",
+  "operation_mode": "NO_AI_AUTO",
+  "servers": [
+    {
+      "id": "local_only",
+      "name": "Local Mode (Offline / Air-Gapped Ready)",
+      "mode": "LOCAL",
+      "ssh_alias": "",
+      "host": "127.0.0.1",
+      "port": 22,
+      "user": "",
+      "work_dir": "",
+      "sparam_dir": "",
+      "oa_lib": "",
+      "default_pdk": "sky130_1p5m_open",
+      "notes": "Add your own Linux EDA server via the top-bar Server Manager UI."
+    }
+  ]
+}

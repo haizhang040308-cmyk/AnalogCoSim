@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.DS_Store
+data/signoff_cache/
+data/oa_peek_cache/
+data/project_bus_cache/
+*.cdslck
+.tmp_*

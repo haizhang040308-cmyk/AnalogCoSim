@@ -1,0 +1,4 @@
+Rule File Title: SkyWater SKY130 1P5M Open DRC
+RULECHECK M1_DENS_1 ... TOTAL Result Count = 3
+RULECHECK MET3_SPACE_1 ... TOTAL Result Count = 0
+RULECHECK VIA2_ENC_1 ... TOTAL Result Count = 0

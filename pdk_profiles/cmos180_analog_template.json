@@ -1,0 +1,342 @@
+{
+  "pdk_id": "cmos180_analog_template",
+  "display_name": "TSMC/GenericFoundry 180nm 精密模拟 (1P6M 模板)",
+  "foundry": "180nm Analog Class",
+  "node_nm": 180,
+  "transistor_arch": "Planar_Bulk",
+  "metal_option": "1P6M_MIM",
+  "verified_on_silicon_pdk": false,
+  "grid": {
+    "mfg_grid_um": 0.005,
+    "fin_pitch_um": 0.005,
+    "chipb_base_um": 0.0,
+    "chipb_step_um": 0.005,
+    "enforce_45deg_skew": false
+  },
+  "devices": {
+    "core_vdd_v": 1.8,
+    "core_soa_max_v": 1.98,
+    "io_vdd_v": 3.3,
+    "io_soa_max_v": 3.63,
+    "legal_short_l_nm": [
+      180,
+      200,
+      350
+    ],
+    "legal_long_l_range_nm": [
+      180,
+      20000
+    ],
+    "forbidden_cell_regex": "do_not_use",
+    "whitelisted_dummy_cells": [],
+    "requires_sub_dnw_for_elevated_nmos": true
+  },
+  "metal_stack": {
+    "top_coil_layer": "M6",
+    "second_coil_layer": "M5",
+    "underpass_layer": "M4",
+    "pad_layer": "M6",
+    "forbid_pad_layer_in_coil": false,
+    "forbidden_stack_layers": [],
+    "top_via_layer": "VIA5",
+    "second_via_layer": "VIA4",
+    "via_cut_um": 0.36,
+    "via_array_space_um": 0.42,
+    "via_array_space_min_um": 0.36,
+    "dub_keepout_layers": [
+      "DMEXCL"
+    ],
+    "cpw_l_ph_per_um": 0.65,
+    "cpw_c_ff_per_um": 0.12,
+    "hbm_width_um_per_kv": 1.0,
+    "coil_w_min_um": 2.0,
+    "coil_w_max_unslotted_um": 20.0
+  },
+  "em_rules_110c": {
+    "M1": {
+      "j_dc": 1.0,
+      "rms_a": 2.0,
+      "rms_b": 0.1,
+      "w_min": 0.23,
+      "w_max": 12.0,
+      "rule": "180_M1_EM"
+    },
+    "M4": {
+      "j_dc": 1.2,
+      "rms_a": 2.5,
+      "rms_b": 0.2,
+      "w_min": 0.28,
+      "w_max": 12.0,
+      "rule": "180_M4_EM"
+    },
+    "M5": {
+      "j_dc": 1.2,
+      "rms_a": 2.5,
+      "rms_b": 0.2,
+      "w_min": 0.28,
+      "w_max": 12.0,
+      "rule": "180_M5_EM"
+    },
+    "M6": {
+      "j_dc": 3.5,
+      "rms_a": 7.0,
+      "rms_b": 1.5,
+      "w_min": 0.44,
+      "w_max": 20.0,
+      "rule": "180_M6_EM"
+    }
+  },
+  "eda_paths": {
+    "emx_proc": "",
+    "calibre_drc": "",
+    "layer_map": ""
+  },
+  "notes": "180nm 精密模拟/混合信号模板，侧重共质心匹配、保护环与热对称。",
+  "layer_palette": [
+    {
+      "name": "DNW",
+      "label": "DNW 深N阱",
+      "group": "well",
+      "color": "#7c3aed",
+      "alpha": 0.16,
+      "pattern": "cross",
+      "z": 1
+    },
+    {
+      "name": "NWELL",
+      "label": "NWELL N阱",
+      "group": "well",
+      "color": "#a855f7",
+      "alpha": 0.2,
+      "pattern": "hatch45",
+      "z": 2
+    },
+    {
+      "name": "PWELL",
+      "label": "PWELL P阱",
+      "group": "well",
+      "color": "#6366f1",
+      "alpha": 0.12,
+      "pattern": "hatch135",
+      "z": 2
+    },
+    {
+      "name": "DG",
+      "label": "DG 3.3V厚氧",
+      "group": "well",
+      "color": "#eab308",
+      "alpha": 0.12,
+      "pattern": "outline",
+      "z": 3
+    },
+    {
+      "name": "SN",
+      "label": "SN N+注入",
+      "group": "well",
+      "color": "#22c55e",
+      "alpha": 0.1,
+      "pattern": "dots",
+      "z": 3
+    },
+    {
+      "name": "SP",
+      "label": "SP P+注入",
+      "group": "well",
+      "color": "#f97316",
+      "alpha": 0.1,
+      "pattern": "dots",
+      "z": 3
+    },
+    {
+      "name": "AA",
+      "label": "AA 有源区",
+      "group": "feol",
+      "color": "#22c55e",
+      "alpha": 0.66,
+      "pattern": "solid",
+      "z": 5
+    },
+    {
+      "name": "SAB",
+      "label": "SAB 硅阻电阻",
+      "group": "feol",
+      "color": "#fb7185",
+      "alpha": 0.42,
+      "pattern": "hatch135",
+      "z": 6
+    },
+    {
+      "name": "POLY1",
+      "label": "POLY1 多晶栅",
+      "group": "feol",
+      "color": "#ef4444",
+      "alpha": 0.88,
+      "pattern": "solid",
+      "z": 7
+    },
+    {
+      "name": "POLY2",
+      "label": "POLY2 电容极板",
+      "group": "feol",
+      "color": "#fb923c",
+      "alpha": 0.65,
+      "pattern": "hatch45",
+      "z": 8
+    },
+    {
+      "name": "CT",
+      "label": "CT 接触孔",
+      "group": "via",
+      "color": "#f8fafc",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 10
+    },
+    {
+      "name": "METAL1",
+      "label": "METAL1",
+      "group": "metal",
+      "color": "#3b82f6",
+      "alpha": 0.74,
+      "pattern": "hatch45",
+      "z": 11
+    },
+    {
+      "name": "VIA1",
+      "label": "VIA1",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 12
+    },
+    {
+      "name": "METAL2",
+      "label": "METAL2",
+      "group": "metal",
+      "color": "#ec4899",
+      "alpha": 0.74,
+      "pattern": "hatch135",
+      "z": 13
+    },
+    {
+      "name": "VIA2",
+      "label": "VIA2",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 14
+    },
+    {
+      "name": "METAL3",
+      "label": "METAL3",
+      "group": "metal",
+      "color": "#10b981",
+      "alpha": 0.74,
+      "pattern": "hatch45",
+      "z": 15
+    },
+    {
+      "name": "VIA3",
+      "label": "VIA3",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 16
+    },
+    {
+      "name": "METAL4",
+      "label": "METAL4",
+      "group": "metal",
+      "color": "#f59e0b",
+      "alpha": 0.76,
+      "pattern": "hatch135",
+      "z": 17
+    },
+    {
+      "name": "VIA4",
+      "label": "VIA4",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 18
+    },
+    {
+      "name": "METAL5",
+      "label": "METAL5",
+      "group": "metal",
+      "color": "#06b6d4",
+      "alpha": 0.78,
+      "pattern": "hatch45",
+      "z": 19
+    },
+    {
+      "name": "MIM",
+      "label": "MIM 电容极板",
+      "group": "metal",
+      "color": "#2dd4bf",
+      "alpha": 0.6,
+      "pattern": "cross",
+      "z": 20
+    },
+    {
+      "name": "VIA5",
+      "label": "VIA5",
+      "group": "via",
+      "color": "#fef08a",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 21
+    },
+    {
+      "name": "METAL6",
+      "label": "METAL6 顶厚",
+      "group": "metal",
+      "color": "#fde047",
+      "alpha": 0.86,
+      "pattern": "solid",
+      "z": 22
+    },
+    {
+      "name": "PAD",
+      "label": "PAD 焊盘开窗",
+      "group": "metal",
+      "color": "#cbd5e1",
+      "alpha": 0.75,
+      "pattern": "cross",
+      "z": 23
+    },
+    {
+      "name": "VIA",
+      "label": "VIA 通用孔",
+      "group": "via",
+      "color": "#f8fafc",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 32
+    }
+  ],
+  "gds_layer_map": {
+    "1:0": "AA",
+    "2:0": "NWELL",
+    "19:0": "DNW",
+    "10:0": "POLY1",
+    "20:0": "CT",
+    "31:0": "METAL1",
+    "32:0": "METAL2",
+    "33:0": "METAL3",
+    "34:0": "METAL4",
+    "35:0": "METAL5",
+    "36:0": "METAL6"
+  },
+  "signoff_decks": {
+    "drc_deck": "<PDK_ROOT>/Calibre/DRC/cmos180.drc",
+    "ant_deck": "<PDK_ROOT>/Calibre/DRC/cmos180.ant",
+    "lvs_deck": "<PDK_ROOT>/Calibre/LVS/cmos180.lvs",
+    "starrc_nxtgrd": "<PDK_ROOT>/StarRC/TYPICAL.nxtgrd",
+    "pex_corner": "TYPICAL"
+  }
+}

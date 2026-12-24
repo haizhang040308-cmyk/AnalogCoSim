@@ -1,0 +1,436 @@
+{
+  "pdk_id": "gf45spclo_rfsoi_template",
+  "display_name": "GF 45nm SPCLO RF-SOI / SiPh (模板 — 需导入实测 EM/DRC 校核)",
+  "foundry": "GlobalFoundries",
+  "node_nm": 45,
+  "transistor_arch": "PD-SOI",
+  "metal_option": "1P11M_2OI_LD",
+  "verified_on_silicon_pdk": false,
+  "grid": {
+    "mfg_grid_um": 0.005,
+    "fin_pitch_um": 0.005,
+    "chipb_base_um": 0.0,
+    "chipb_step_um": 0.005,
+    "enforce_45deg_skew": true
+  },
+  "devices": {
+    "core_vdd_v": 1.0,
+    "core_soa_max_v": 1.1,
+    "io_vdd_v": 1.8,
+    "io_soa_max_v": 1.98,
+    "legal_short_l_nm": [
+      40,
+      48,
+      56
+    ],
+    "legal_long_l_range_nm": [
+      40,
+      2000
+    ],
+    "forbidden_cell_regex": "do_not_use",
+    "whitelisted_dummy_cells": [],
+    "requires_sub_dnw_for_elevated_nmos": false
+  },
+  "metal_stack": {
+    "top_coil_layer": "OI",
+    "second_coil_layer": "OA",
+    "underpass_layer": "OB",
+    "pad_layer": "LD",
+    "forbid_pad_layer_in_coil": true,
+    "forbidden_stack_layers": [],
+    "top_via_layer": "VI",
+    "second_via_layer": "VA",
+    "via_cut_um": 0.9,
+    "via_array_space_um": 1.0,
+    "via_array_space_min_um": 0.9,
+    "dub_keepout_layers": [
+      "M1_DMEXCL",
+      "M2_DMEXCL",
+      "OA_DMEXCL",
+      "OI_DMEXCL"
+    ],
+    "cpw_l_ph_per_um": 0.58,
+    "cpw_c_ff_per_um": 0.09,
+    "hbm_width_um_per_kv": 0.8,
+    "coil_w_min_um": 1.5,
+    "coil_w_max_unslotted_um": 12.0
+  },
+  "em_rules_110c": {
+    "M1": {
+      "j_dc": 2.0,
+      "rms_a": 4.0,
+      "rms_b": 0.2,
+      "w_min": 0.08,
+      "w_max": 2.0,
+      "rule": "GF45_M1_EM"
+    },
+    "M2": {
+      "j_dc": 2.0,
+      "rms_a": 4.0,
+      "rms_b": 0.2,
+      "w_min": 0.08,
+      "w_max": 2.0,
+      "rule": "GF45_M2_EM"
+    },
+    "M3": {
+      "j_dc": 2.0,
+      "rms_a": 4.0,
+      "rms_b": 0.2,
+      "w_min": 0.08,
+      "w_max": 2.0,
+      "rule": "GF45_M3_EM"
+    },
+    "M4": {
+      "j_dc": 2.0,
+      "rms_a": 4.0,
+      "rms_b": 0.2,
+      "w_min": 0.08,
+      "w_max": 2.0,
+      "rule": "GF45_M4_EM"
+    },
+    "M5": {
+      "j_dc": 2.0,
+      "rms_a": 4.0,
+      "rms_b": 0.2,
+      "w_min": 0.08,
+      "w_max": 2.0,
+      "rule": "GF45_M5_EM"
+    },
+    "OB": {
+      "j_dc": 5.0,
+      "rms_a": 6.0,
+      "rms_b": 1.2,
+      "w_min": 0.4,
+      "w_max": 10.0,
+      "rule": "GF45_OB_EM"
+    },
+    "OA": {
+      "j_dc": 10.0,
+      "rms_a": 14.0,
+      "rms_b": 4.0,
+      "w_min": 1.2,
+      "w_max": 12.0,
+      "rule": "GF45_OA_EM"
+    },
+    "OI": {
+      "j_dc": 12.0,
+      "rms_a": 16.0,
+      "rms_b": 5.0,
+      "w_min": 1.5,
+      "w_max": 12.0,
+      "rule": "GF45_OI_EM"
+    }
+  },
+  "eda_paths": {
+    "emx_proc": "",
+    "calibre_drc": "",
+    "layer_map": ""
+  },
+  "notes": "SOI 工艺天然埋氧隔离（无需 Bulk 子 DNW），M1-M5 免开槽上限 2.0 um；使用前请导入您服务器真实 .proc/.drc 校核。",
+  "layer_palette": [
+    {
+      "name": "BFMOAT",
+      "label": "BFMOAT 体隔离",
+      "group": "well",
+      "color": "#7c3aed",
+      "alpha": 0.16,
+      "pattern": "cross",
+      "z": 1
+    },
+    {
+      "name": "NW",
+      "label": "NW N阱",
+      "group": "well",
+      "color": "#a855f7",
+      "alpha": 0.18,
+      "pattern": "hatch45",
+      "z": 2
+    },
+    {
+      "name": "DG",
+      "label": "DG 厚氧IO",
+      "group": "well",
+      "color": "#eab308",
+      "alpha": 0.12,
+      "pattern": "outline",
+      "z": 3
+    },
+    {
+      "name": "SN",
+      "label": "SN N+注入",
+      "group": "well",
+      "color": "#22c55e",
+      "alpha": 0.1,
+      "pattern": "dots",
+      "z": 3
+    },
+    {
+      "name": "SP",
+      "label": "SP P+注入",
+      "group": "well",
+      "color": "#f97316",
+      "alpha": 0.1,
+      "pattern": "dots",
+      "z": 3
+    },
+    {
+      "name": "RX",
+      "label": "RX 有源区",
+      "group": "feol",
+      "color": "#22c55e",
+      "alpha": 0.66,
+      "pattern": "solid",
+      "z": 5
+    },
+    {
+      "name": "OP",
+      "label": "OP 电阻硅阻",
+      "group": "feol",
+      "color": "#fb7185",
+      "alpha": 0.45,
+      "pattern": "hatch135",
+      "z": 6
+    },
+    {
+      "name": "PC",
+      "label": "PC 多晶栅",
+      "group": "feol",
+      "color": "#ef4444",
+      "alpha": 0.88,
+      "pattern": "solid",
+      "z": 7
+    },
+    {
+      "name": "CA",
+      "label": "CA 接触孔",
+      "group": "via",
+      "color": "#f8fafc",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 10
+    },
+    {
+      "name": "M1",
+      "label": "M1 金属1",
+      "group": "metal",
+      "color": "#3b82f6",
+      "alpha": 0.74,
+      "pattern": "hatch45",
+      "z": 11
+    },
+    {
+      "name": "V1",
+      "label": "V1",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 12
+    },
+    {
+      "name": "M2",
+      "label": "M2 金属2",
+      "group": "metal",
+      "color": "#ec4899",
+      "alpha": 0.74,
+      "pattern": "hatch135",
+      "z": 13
+    },
+    {
+      "name": "V2",
+      "label": "V2",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 14
+    },
+    {
+      "name": "M3",
+      "label": "M3 金属3",
+      "group": "metal",
+      "color": "#10b981",
+      "alpha": 0.72,
+      "pattern": "hatch45",
+      "z": 15
+    },
+    {
+      "name": "V3",
+      "label": "V3",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 16
+    },
+    {
+      "name": "M4",
+      "label": "M4 金属4",
+      "group": "metal",
+      "color": "#f59e0b",
+      "alpha": 0.72,
+      "pattern": "hatch135",
+      "z": 17
+    },
+    {
+      "name": "V4",
+      "label": "V4",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 18
+    },
+    {
+      "name": "M5",
+      "label": "M5 金属5",
+      "group": "metal",
+      "color": "#8b5cf6",
+      "alpha": 0.72,
+      "pattern": "hatch45",
+      "z": 19
+    },
+    {
+      "name": "V5",
+      "label": "V5",
+      "group": "via",
+      "color": "#e2e8f0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 20
+    },
+    {
+      "name": "BA",
+      "label": "BA 厚铜",
+      "group": "metal",
+      "color": "#06b6d4",
+      "alpha": 0.75,
+      "pattern": "hatch135",
+      "z": 21
+    },
+    {
+      "name": "VA",
+      "label": "VA",
+      "group": "via",
+      "color": "#bae6fd",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 22
+    },
+    {
+      "name": "BB",
+      "label": "BB 厚铜",
+      "group": "metal",
+      "color": "#34d399",
+      "alpha": 0.75,
+      "pattern": "hatch45",
+      "z": 23
+    },
+    {
+      "name": "VB",
+      "label": "VB",
+      "group": "via",
+      "color": "#a7f3d0",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 24
+    },
+    {
+      "name": "UA",
+      "label": "UA 超厚铜",
+      "group": "metal",
+      "color": "#fb7185",
+      "alpha": 0.78,
+      "pattern": "hatch135",
+      "z": 25
+    },
+    {
+      "name": "UB",
+      "label": "UB 超厚铜",
+      "group": "metal",
+      "color": "#f97316",
+      "alpha": 0.78,
+      "pattern": "hatch45",
+      "z": 26
+    },
+    {
+      "name": "VOA",
+      "label": "VOA",
+      "group": "via",
+      "color": "#fde68a",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 27
+    },
+    {
+      "name": "OA",
+      "label": "OA 电感层1",
+      "group": "metal",
+      "color": "#f59e0b",
+      "alpha": 0.84,
+      "pattern": "hatch135",
+      "z": 28
+    },
+    {
+      "name": "VOI",
+      "label": "VOI",
+      "group": "via",
+      "color": "#fef08a",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 29
+    },
+    {
+      "name": "OI",
+      "label": "OI 顶电感层",
+      "group": "metal",
+      "color": "#fde047",
+      "alpha": 0.88,
+      "pattern": "solid",
+      "z": 30
+    },
+    {
+      "name": "LB",
+      "label": "LB 铝焊盘",
+      "group": "metal",
+      "color": "#cbd5e1",
+      "alpha": 0.78,
+      "pattern": "cross",
+      "z": 31
+    },
+    {
+      "name": "VIA",
+      "label": "VIA 通用孔",
+      "group": "via",
+      "color": "#f8fafc",
+      "alpha": 0.95,
+      "pattern": "viaX",
+      "z": 32
+    }
+  ],
+  "gds_layer_map": {
+    "1:0": "RX",
+    "2:0": "NW",
+    "3:0": "PC",
+    "10:0": "CA",
+    "15:0": "M1",
+    "16:0": "V1",
+    "17:0": "M2",
+    "19:0": "M3",
+    "21:0": "M4",
+    "23:0": "M5",
+    "30:0": "BA",
+    "32:0": "BB",
+    "34:0": "UA",
+    "36:0": "UB",
+    "38:0": "OA",
+    "40:0": "OI"
+  },
+  "signoff_decks": {
+    "drc_deck": "<PDK_ROOT>/Calibre/DRC/gf45spclo.drc",
+    "ant_deck": "<PDK_ROOT>/Calibre/DRC/gf45spclo.ant",
+    "lvs_deck": "<PDK_ROOT>/Calibre/LVS/gf45spclo.lvs",
+    "starrc_nxtgrd": "<PDK_ROOT>/StarRC/TYPICAL.nxtgrd",
+    "pex_corner": "TYPICAL"
+  }
+}

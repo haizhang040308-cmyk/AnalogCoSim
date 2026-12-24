@@ -1,0 +1,438 @@
+{
+  "active_pdk_id": "sky130_1p5m_open",
+  "project": {
+    "name": "SkyWater SKY130 Wideband Optical/RF TIA Front-End (Open Reproducible Benchmark)",
+    "pdk": "SkyWater SKY130 Open PDK (1P5M Apache-2.0)",
+    "metal_option": "1P5M_LI1_MET1_5",
+    "oa_library": "SKY130_OPEN_BENCH_LIB",
+    "top_core": "SKY130_WB_TIA_FE",
+    "top_chip": "SKY130_WB_TIA_CHIP",
+    "lvs_view": "schematic",
+    "floorplan_plan": "Symmetric Differential Left-to-Right + Dual-Corner Peaking Inductors",
+    "die_bbox": [
+      0.0,
+      -180.0,
+      480.0,
+      180.0
+    ],
+    "rf_core_bbox": [
+      60.0,
+      -90.0,
+      420.0,
+      90.0
+    ],
+    "full_analog_core_bbox": [
+      40.0,
+      -120.0,
+      440.0,
+      120.0
+    ],
+    "gsgsg_pitch_um": 100.0,
+    "fin_grid_um": 0.005,
+    "chipb_height_um": 360.0,
+    "prelayout_golden": {
+      "ZT_dBohm": 58.0,
+      "BW_GHz": 12.75,
+      "Power_mW": 28.4
+    }
+  },
+  "islands": [
+    {
+      "id": "ISO_FE",
+      "name": "Input TIA Stage (DNW Isolated)",
+      "bbox": [
+        70.0,
+        -85.0,
+        215.0,
+        85.0
+      ],
+      "guard_ring": "Double N+/P+ Guard Ring",
+      "color": "#2563eb",
+      "role": "Front-End"
+    },
+    {
+      "id": "ISO_BE",
+      "name": "Wideband Output Driver",
+      "bbox": [
+        245.0,
+        -85.0,
+        395.0,
+        85.0
+      ],
+      "guard_ring": "Double N+/P+ Guard Ring",
+      "color": "#ea580c",
+      "role": "Driver"
+    }
+  ],
+  "modules": [
+    {
+      "id": "SKY130_TIA_IN",
+      "cell": "SKY130_TIA_IN",
+      "island": "ISO_FE",
+      "stage": "L1_TIA",
+      "priority": "P0",
+      "bbox": [
+        105.0,
+        -34.0,
+        185.0,
+        34.0
+      ],
+      "status": "PENDING_HUMAN_REVIEW",
+      "agent_permission": "ROUTE_ONLY",
+      "human_approved": false,
+      "requires_sub_dnw": true,
+      "power_mw": 10.4,
+      "idc_max_ma": 5.8,
+      "em_design_ma": 7.25,
+      "delta_t_she_c": 6.4,
+      "vds_peak_v": 1.35,
+      "vgs_peak_v": 1.28,
+      "oxide_domain": "1.8V_CORE",
+      "devices": [
+        {
+          "inst": "M1_P/M1_N",
+          "model": "sky130_fd_pr__nfet_01v8",
+          "l_nm": 150
+        }
+      ],
+      "subcells": [],
+      "notes": "Case 1 Open Benchmark Input Stage: MID_P coupling hotspot (18.4 fF) identified by C_ONLY/R_ONLY ablation."
+    },
+    {
+      "id": "SKY130_OUT_DRV",
+      "cell": "SKY130_OUT_DRV",
+      "island": "ISO_BE",
+      "stage": "L2_DRV",
+      "priority": "P0",
+      "bbox": [
+        280.0,
+        -34.0,
+        365.0,
+        34.0
+      ],
+      "status": "FLOORPLAN_LOCKED",
+      "agent_permission": "READ_ONLY",
+      "human_approved": true,
+      "requires_sub_dnw": false,
+      "power_mw": 18.0,
+      "idc_max_ma": 10.0,
+      "em_design_ma": 12.5,
+      "delta_t_she_c": 9.2,
+      "vds_peak_v": 1.52,
+      "vgs_peak_v": 1.45,
+      "oxide_domain": "1.8V_CORE",
+      "devices": [
+        {
+          "inst": "M2_P/M2_N",
+          "model": "sky130_fd_pr__nfet_01v8",
+          "l_nm": 150
+        }
+      ],
+      "subcells": [],
+      "notes": "Locked output driver stage (READ_ONLY boundary enforced by HTTP 403 + coLayCheckScope)."
+    }
+  ],
+  "inductors": [
+    {
+      "id": "TC_IN_P",
+      "cell": "SKY130_TCOIL_IN",
+      "cx": 90.0,
+      "cy": 68.0,
+      "w": 36.0,
+      "h": 36.0,
+      "od": 32.0,
+      "L_pH": 220,
+      "role": "Input Shunt/T-Coil P",
+      "is_series": false,
+      "stack": "met5/met4",
+      "dub": true,
+      "layout_exists": true,
+      "sfile": "examples/case1_sky130_wideband_pex_ablation/ind_pk_typical.s2p"
+    },
+    {
+      "id": "TC_IN_N",
+      "cell": "SKY130_TCOIL_IN",
+      "cx": 90.0,
+      "cy": -68.0,
+      "w": 36.0,
+      "h": 36.0,
+      "od": 32.0,
+      "L_pH": 220,
+      "role": "Input Shunt/T-Coil N",
+      "is_series": false,
+      "stack": "met5/met4",
+      "dub": true,
+      "layout_exists": true,
+      "sfile": "examples/case1_sky130_wideband_pex_ablation/ind_pk_rcmax.s2p"
+    },
+    {
+      "id": "TC_OUT_P",
+      "cell": "SKY130_TCOIL_OUT",
+      "cx": 390.0,
+      "cy": 68.0,
+      "w": 34.0,
+      "h": 34.0,
+      "od": 30.0,
+      "L_pH": 180,
+      "role": "Output Peaking P",
+      "is_series": false,
+      "stack": "met5/met4",
+      "dub": true,
+      "layout_exists": true,
+      "sfile": ""
+    },
+    {
+      "id": "TC_OUT_N",
+      "cell": "SKY130_TCOIL_OUT",
+      "cx": 390.0,
+      "cy": -68.0,
+      "w": 34.0,
+      "h": 34.0,
+      "od": 30.0,
+      "L_pH": 180,
+      "role": "Output Peaking N",
+      "is_series": false,
+      "stack": "met5/met4",
+      "dub": true,
+      "layout_exists": true,
+      "sfile": ""
+    }
+  ],
+  "critical_nets": [
+    {
+      "net": "MID_P / MID_N",
+      "priority": "P0",
+      "stage_link": "SKY130_TIA_IN -> SKY130_OUT_DRV",
+      "c_pre_ff": 22.0,
+      "c_budget_ff": 32.0,
+      "c_pex_est_ff": 44.6,
+      "r_par_ohm": 2.9,
+      "bw_sens_ghz_per_10ff": -0.85,
+      "gd_sens_ps_per_10ff": 0.42,
+      "i_dc_ma": 0.2,
+      "i_rms_ma": 1.2,
+      "route_layers": "met3",
+      "route_pts": [
+        [
+          185.0,
+          12.5
+        ],
+        [
+          280.0,
+          12.5
+        ]
+      ],
+      "overlap_um2": 0.48,
+      "schematic_pins": [
+        "SKY130_TIA_IN.OUT_P",
+        "SKY130_OUT_DRV.IN_P"
+      ]
+    },
+    {
+      "net": "OUT_P / OUT_N",
+      "priority": "P1",
+      "stage_link": "SKY130_OUT_DRV -> GSGSG_PAD",
+      "c_pre_ff": 26.0,
+      "c_budget_ff": 36.0,
+      "c_pex_est_ff": 31.2,
+      "r_par_ohm": 1.85,
+      "bw_sens_ghz_per_10ff": -0.6,
+      "gd_sens_ps_per_10ff": 0.3,
+      "i_dc_ma": 1.0,
+      "i_rms_ma": 3.5,
+      "route_layers": "met4-met5",
+      "route_pts": [
+        [
+          365.0,
+          13.0
+        ],
+        [
+          435.0,
+          13.0
+        ]
+      ],
+      "overlap_um2": 0.0,
+      "schematic_pins": [
+        "SKY130_OUT_DRV.OUT_P",
+        "PAD_OUT_P"
+      ]
+    }
+  ],
+  "em_branches": [
+    {
+      "branch": "AVDD_CORE (1.8V)",
+      "i_max_ma": 15.8,
+      "i_des_ma": 19.75,
+      "w_m35_req_um": 9.0,
+      "w_m69_req_um": 6.2,
+      "w_tm_req_um": 3.3,
+      "v12_req": 48,
+      "v35_req": 28,
+      "v68_req": 12,
+      "planned_w_tm_um": 5.0,
+      "decap_target_pf": 150,
+      "decap_planned_pf": 220
+    }
+  ],
+  "rcc_nodes": [
+    {
+      "net": "MID_P",
+      "pair_net": "MID_N",
+      "priority": "P0",
+      "module_ids": [
+        "SKY130_TIA_IN",
+        "SKY130_OUT_DRV"
+      ],
+      "c_gnd_ff": 21.0,
+      "c_cpl_ff": 23.6,
+      "c_tot_ff": 44.6,
+      "c_budget_ff": 32.0,
+      "r_tot_ohm": 2.9,
+      "rc_delay_ps": 0.129,
+      "bw_sens_ghz_per_10ff": -0.85,
+      "hotspot_xy": [
+        232.0,
+        12.5
+      ],
+      "layers": "met3 / met4",
+      "segments": [
+        {
+          "x1": 185.0,
+          "y1": 12.5,
+          "x2": 280.0,
+          "y2": 12.5,
+          "r_ohm": 2.9,
+          "layer": "met3",
+          "note": "Interstage differential trunk MID_P"
+        }
+      ],
+      "plain_summary": "Case 1 Real Ablation Hotspot: MID_P coupling C_cpl=23.6 fF (18.4 fF to AGGR_BIAS_BUS) drives BW drop 12.75 -> 7.75 GHz.",
+      "impact_text": "C_ONLY=8.0 GHz vs R_ONLY=12.25 GHz -> Proves coupling cap (not wire R) is the true bottleneck!",
+      "ai_fix_prompt": "Authorize ROUTE_ONLY on SKY130_TIA_IN: reroute AGGR_BIAS_BUS away from MID_P with >=3x spacing to restore BW to 10.5 GHz."
+    },
+    {
+      "net": "OUT_P",
+      "pair_net": "OUT_N",
+      "priority": "P1",
+      "module_ids": [
+        "SKY130_OUT_DRV"
+      ],
+      "c_gnd_ff": 22.8,
+      "c_cpl_ff": 8.4,
+      "c_tot_ff": 31.2,
+      "c_budget_ff": 36.0,
+      "r_tot_ohm": 1.85,
+      "rc_delay_ps": 0.058,
+      "bw_sens_ghz_per_10ff": -0.6,
+      "hotspot_xy": [
+        400.0,
+        13.0
+      ],
+      "layers": "met4 / met5",
+      "segments": [
+        {
+          "x1": 365.0,
+          "y1": 13.0,
+          "x2": 435.0,
+          "y2": 13.0,
+          "r_ohm": 1.85,
+          "layer": "met4",
+          "note": "Output driver to GSGSG pad"
+        }
+      ],
+      "plain_summary": "OUT_P stays within 36 fF budget (31.2 fF total, 0 um2 cross-net overlap).",
+      "impact_text": "Clean margin; no reroute required.",
+      "ai_fix_prompt": "Keep locked."
+    }
+  ],
+  "rcc_couplings": [
+    {
+      "id": "CPL_MIDP_AGGR",
+      "src": "MID_P",
+      "dst": "AGGR_BIAS_BUS",
+      "c_ff": 18.4,
+      "p1": [
+        232.0,
+        12.5
+      ],
+      "p2": [
+        232.0,
+        32.0
+      ],
+      "layers": "met3 <-> met4",
+      "overlap_um2": 0.48,
+      "reason": "Parallel bias bus crossing directly above MID_P trunk",
+      "ai_fix_hint": "Shift AGGR_BIAS_BUS north by 8 um and insert grounded met3 shield"
+    },
+    {
+      "id": "CPL_MIDP_VDD",
+      "src": "MID_P",
+      "dst": "AVDD",
+      "c_ff": 5.2,
+      "p1": [
+        210.0,
+        12.5
+      ],
+      "p2": [
+        210.0,
+        62.0
+      ],
+      "layers": "met3 <-> met4",
+      "overlap_um2": 0.0,
+      "reason": "Sidewall fringe capacitance to AVDD rail",
+      "ai_fix_hint": "Acceptable once primary aggressor is removed"
+    }
+  ],
+  "review_log": [
+    {
+      "timestamp": "OpenBenchmark",
+      "author": "D_SUPERVISOR",
+      "target": "SKY130_WB_TIA_FE",
+      "severity": "WARN",
+      "message": "Loaded open SKY130 Case 1 & Case 2 benchmark (Pre-Ideal 12.75 GHz -> Post-RC 7.75 GHz -> Post-Fix 10.5 GHz). Click tab 1 Supervisor -> 30s Demo to replay the 2-round fuse!"
+    }
+  ],
+  "agent_proposals": [
+    {
+      "id": "PROP_OPEN_001",
+      "module_id": "SKY130_TIA_IN",
+      "title": "[Case 1 Fix Proposal] Reroute AGGR_BIAS_BUS to eliminate 18.4 fF MID_P coupling",
+      "status": "PENDING_REVIEW",
+      "created_at": "OpenBenchmark",
+      "author": "A_ACTIVE_LAYOUT Agent (ROUTE_ONLY)",
+      "plain_summary": "Ablation-guided layout fix: removes parallel bias overlap above MID_P without changing transistor sizing or burning extra DC power.",
+      "metrics_before": {
+        "c_tot_ff": 44.6,
+        "c_cpl_ff": 23.6,
+        "r_tot_ohm": 2.9,
+        "bw_ghz": 7.75,
+        "drc_err": 0,
+        "lvs_err": 0,
+        "erc_real_hazard": 1
+      },
+      "metrics_after": {
+        "c_tot_ff": 26.2,
+        "c_cpl_ff": 5.2,
+        "r_tot_ohm": 1.8,
+        "bw_ghz": 10.5,
+        "drc_err": 0,
+        "lvs_err": 0,
+        "erc_real_hazard": 0
+      },
+      "preview_shapes": [
+        {
+          "layer": "met4",
+          "bbox": [
+            185.0,
+            38.0,
+            280.0,
+            41.0
+          ],
+          "label": "Relocated AGGR_BIAS_BUS (+24um clearance)"
+        }
+      ],
+      "skill_preview": "coLayBuildPdkGsgsgTCoil(\"SKY130_OPEN_BENCH_LIB\" \"SKY130_TCOIL_IN\" 100.0 50.0 56.0 32.0 1.60 220.0 220.0 0.45 ...)"
+    }
+  ],
+  "agent_tasks": []
+}
