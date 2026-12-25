@@ -11,7 +11,7 @@ Tests every deterministic engine, protocol, benchmark, and security boundary usi
   - Calibre DRC non-density separation & LVS/ERC 4-way hazard classification
   - Independent D-Supervisor (Blocks P/A/B/C, Anti-Fake-PostSim, Reverse-Physical Anomaly, 2-Round Fuse)
   - Live HTTP Scoped Agent API (HTTP 403 on LOCKED/READ_ONLY vs 200 on ROUTE_ONLY)
-  - PDK-generic Multi-Physics Rule Engine & SkyWater SKY130 Open Profile
+  - PDK-generic Multi-Physics Rule Engine & 130nm Profile
   - GSGSG T-Coil MFED synthesis & pairwise inductor dipole coupling screener
   - Always-On Safety Fence (bare SSH, PDK confidentiality, credential files, active .cdslck)
   - 6-Stage Zero-PDK Golden Self-Check
@@ -73,7 +73,7 @@ from backend.presim_parasitic_predictor import (
 from backend.safety_fence import check_tool_call_safety, scan_directory_for_leaks
 from backend.signoff_manager import parse_gds_bytes_to_colayout_state
 
-CASE1_DIR = ROOT / "examples" / "case1_sky130_wideband_pex_ablation"
+CASE1_DIR = ROOT / "examples" / "case1_130nm_wideband_pex_ablation"
 CASE2_DIR = ROOT / "examples" / "case2_supervisor_fake_postsim_fuse"
 
 
@@ -92,14 +92,14 @@ class TestCoreEngines(unittest.TestCase):
     def test_01_open_pdk_profiles_loaded_without_nda(self):
         profs = list_pdk_profiles(PROFILES_DIR)
         ids = [p["pdk_id"] for p in profs]
-        self.assertIn("sky130_1p5m_open", ids)
+        self.assertIn("130nm", ids)
         self.assertGreaterEqual(len(ids), 4)
         for pid in ids:
             self.assertNotIn("smic", pid.lower())
             self.assertNotIn("12sfe", pid.lower())
 
     def test_02_gds_binary_roundtrip_and_case1_gds(self):
-        sky = load_pdk_profile("sky130_1p5m_open", PROFILES_DIR)
+        sky = load_pdk_profile("130nm", PROFILES_DIR)
         raw = encode_simple_gds("TEST_CELL", [(68, 20, 0.0, 0.0, 10.0, 4.0)], [(68, 20, 5.0, 2.0, "NET_A")])
         st = parse_gds_bytes_to_colayout_state(raw, active_pdk=sky)
         self.assertEqual(len(st["oa_shapes"]), 1)
@@ -107,12 +107,12 @@ class TestCoreEngines(unittest.TestCase):
         self.assertEqual(len(st["oa_labels"]), 1)
         self.assertEqual(st["oa_labels"][0]["txt"], "NET_A")
 
-        c1_st = parse_gds_bytes_to_colayout_state((CASE1_DIR / "sky130_wb_tia_fe.gds").read_bytes(), active_pdk=sky)
+        c1_st = parse_gds_bytes_to_colayout_state((CASE1_DIR / "wb_tia_fe_130nm.gds").read_bytes(), active_pdk=sky)
         self.assertGreaterEqual(len(c1_st["oa_shapes"]), 50)
         self.assertEqual(len(c1_st["oa_labels"]), 11)
 
     def test_03_spf_dijkstra_reff_and_three_ablation_modes(self):
-        spf_txt = (CASE1_DIR / "sky130_wb_tia_fe_rcmax.spf").read_text(encoding="utf-8")
+        spf_txt = (CASE1_DIR / "wb_tia_fe_130nm_rcmax.spf").read_text(encoding="utf-8")
         parsed = parse_dspf_parasitics(spf_txt)
         top = parsed["nets"][0]
         self.assertEqual(top["net"], "MID_P")
@@ -137,7 +137,7 @@ class TestCoreEngines(unittest.TestCase):
         self.assertGreater(typ["at_f0"]["Q_ser"], rcm["at_f0"]["Q_ser"])
 
     def test_05_pdk_rules_engine_em_and_drc(self):
-        sky = load_pdk_profile("sky130_1p5m_open", PROFILES_DIR)
+        sky = load_pdk_profile("130nm", PROFILES_DIR)
         w = calc_em_min_width("met5", i_dc_ma=18.0, i_rms_ma=6.0, pdk_profile=sky)
         self.assertGreaterEqual(w["w_req_um"], 3.0)
         plan = calc_hierarchical_em_plan(20.0, nf_total=64, n_rows=4, pdk_profile=sky)
@@ -154,7 +154,7 @@ class TestCoreEngines(unittest.TestCase):
         self.assertGreater(audit["summary"]["total"], 5)
 
     def test_06_gsgsg_tcoil_and_coupling_screener(self):
-        sky = load_pdk_profile("sky130_1p5m_open", PROFILES_DIR)
+        sky = load_pdk_profile("130nm", PROFILES_DIR)
         res = optimize_gsgsg_tcoil(gsgsg_pitch_um=100.0, role="RX_IN", c_pad_ff=30.0, c_esd_ff=50.0, c_load_ff=40.0, pdk_profile=sky)
         self.assertGreater(res["tcoil_target"]["bw_with_tcoil_ghz"], res["tcoil_target"]["bw_no_tcoil_ghz"] * 2.0)
         self.assertIn("pdk_coil_layout", res)
@@ -215,7 +215,7 @@ class TestSupervisorAndSecurity(unittest.TestCase):
         bad_a = audit_block_a_active({
             "lvs_report_text": (CASE1_DIR / "calibre_before.lvs.report").read_text(encoding="utf-8"),
             "drc_sum_text": "RULECHECK M1_S_1 ... TOTAL Result Count = 2\n",
-            "spf_text": (CASE1_DIR / "sky130_wb_tia_fe_rcmax.spf").read_text(encoding="utf-8"),
+            "spf_text": (CASE1_DIR / "wb_tia_fe_130nm_rcmax.spf").read_text(encoding="utf-8"),
         })
         r1 = evaluate_stage_gate(bus, "A_ACTIVE_LAYOUT", bad_a)["block"]
         self.assertEqual(r1["state"], "AUDIT_REJECT")
@@ -225,8 +225,8 @@ class TestSupervisorAndSecurity(unittest.TestCase):
         self.assertEqual(r2["state"], "ESCALATED_TO_USER")
         self.assertEqual(r2["last_verdict"], "CIRCUIT_BREAKER_TRIPPED")
 
-        brief = build_three_part_briefing({"project": {"top_core": "SKY130_WB_TIA_FE"}}, bus.read_bus_snapshot())
-        self.assertIn("SKY130_WB_TIA_FE", str(brief))
+        brief = build_three_part_briefing({"project": {"top_core": "WB_TIA_FE_130NM"}}, bus.read_bus_snapshot())
+        self.assertIn("WB_TIA_FE_130NM", str(brief))
 
         reset = resolve_escalation(bus, "A_ACTIVE_LAYOUT", decision="RETRY_RESET", comment="Rebuild cleanly")["block"]
         self.assertEqual(reset["state"], "WORKING")
@@ -285,11 +285,11 @@ class TestSupervisorAndSecurity(unittest.TestCase):
     def test_13b_presim_parasitic_perception_and_spf_calibration(self):
         # Tight spacing vs wide spacing must measurably reduce C_cpl and raise predicted BW
         tight = predict_node_parasitics(
-            net_name="MID_P", pdk_id="sky130_1p5m_open",
+            net_name="MID_P", pdk_id="130nm",
             wire_len_um=86.0, wire_width_um=1.6, neighbor_spacing_um=0.45, overlap_len_um=48.0,
         )
         wide = predict_node_parasitics(
-            net_name="MID_P", pdk_id="sky130_1p5m_open",
+            net_name="MID_P", pdk_id="130nm",
             wire_len_um=86.0, wire_width_um=1.6, neighbor_spacing_um=2.40, overlap_len_um=48.0,
         )
         self.assertLess(wide["rcmax"]["c_cpl_ff"], tight["rcmax"]["c_cpl_ff"] * 0.4)
@@ -304,11 +304,11 @@ class TestSupervisorAndSecurity(unittest.TestCase):
         self.assertIn("\nC_PRE_CPL_MID_N ", scs)
 
         # Real-SPF calibration loop must close accurately against Case 1 extracted .spf
-        spf_txt = (CASE1_DIR / "sky130_wb_tia_fe_rcmax.spf").read_text(encoding="utf-8")
+        spf_txt = (CASE1_DIR / "wb_tia_fe_130nm_rcmax.spf").read_text(encoding="utf-8")
         cal = calibrate_predictor_from_spf(tight, spf_txt, corner="rcmax")
         self.assertLess(abs(cal["c_tot_error_pct"]), 20.0)
         calibrated = predict_node_parasitics(
-            net_name="MID_P", pdk_id="sky130_1p5m_open",
+            net_name="MID_P", pdk_id="130nm",
             wire_len_um=86.0, wire_width_um=1.6, neighbor_spacing_um=0.45, overlap_len_um=48.0,
             calibration=cal["updated_calibration"],
         )
@@ -330,9 +330,9 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
         reqs = "\n".join([
             json.dumps({"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "acs_selfcheck", "arguments": {}}}),
             json.dumps({"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "acs_optimize_gsgsg_tcoil", "arguments": {"gsgsg_pitch_um": 100.0}}}),
-            json.dumps({"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "acs_parse_gds_summary", "arguments": {"gds_path": str(CASE1_DIR / "sky130_wb_tia_fe.gds")}}}),
+            json.dumps({"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "acs_parse_gds_summary", "arguments": {"gds_path": str(CASE1_DIR / "wb_tia_fe_130nm.gds")}}}),
             json.dumps({"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "acs_check_safety_fence", "arguments": {"tool_name": "bash", "args": {"command": "rm -f layout.oa.cdslck"}}}}),
-            json.dumps({"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "acs_predict_presim_parasitics", "arguments": {"net_name": "MID_P", "wire_len_um": 86.0, "neighbor_spacing_um": 0.45, "calibrate_spf_path": str(CASE1_DIR / "sky130_wb_tia_fe_rcmax.spf")}}}),
+            json.dumps({"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "acs_predict_presim_parasitics", "arguments": {"net_name": "MID_P", "wire_len_um": 86.0, "neighbor_spacing_um": 0.45, "calibrate_spf_path": str(CASE1_DIR / "wb_tia_fe_130nm_rcmax.spf")}}}),
         ]) + "\n"
         proc = subprocess.run(
             [sys.executable, str(ROOT / "backend" / "acs_mcp_server.py")],
@@ -369,25 +369,25 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
                     self.assertEqual(st, 200, f"GET {ep} failed")
                     self.assertIsInstance(body, dict)
 
-                # Unauthorized module SKY130_OUT_DRV (READ_ONLY) MUST return HTTP 403!
+                # Unauthorized module OUT_DRV_130NM (READ_ONLY) MUST return HTTP 403!
                 code_403, err_body = _http_json(
                     base + "/api/agent/propose_draw",
                     method="POST",
-                    payload={"module_id": "SKY130_OUT_DRV", "title": "Unauthorized Edit"},
+                    payload={"module_id": "OUT_DRV_130NM", "title": "Unauthorized Edit"},
                 )
                 self.assertEqual(code_403, 403)
                 self.assertIn("error", err_body)
 
-                # Authorized module SKY130_TIA_IN (ROUTE_ONLY) MUST succeed with HTTP 200!
+                # Authorized module TIA_IN_130NM (ROUTE_ONLY) MUST succeed with HTTP 200!
                 code_200, ok_body = _http_json(
                     base + "/api/agent/propose_draw",
                     method="POST",
                     payload={
-                        "module_id": "SKY130_TIA_IN",
+                        "module_id": "TIA_IN_130NM",
                         "title": "Authorized Low-C Reroute",
                         "plain_summary": "Shift AGGR_BIAS_BUS away from MID_P trunk to cut C_cpl.",
                         "preview_shapes": [{"layer": "met4", "bbox": [185.0, 38.0, 280.0, 41.0], "label": "Rerouted Bias Bus"}],
-                        "skill_preview": 'coLayAutoDrawModule("SKY130_OPEN_BENCH_LIB" "SKY130_TIA_IN")',
+                        "skill_preview": 'coLayAutoDrawModule("OPEN_BENCH_130NM_LIB" "TIA_IN_130NM")',
                     },
                 )
                 self.assertEqual(code_200, 200, f"Unexpected response: {ok_body}")
@@ -474,7 +474,7 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
             "R20 s_2 s_1 0.7",
             "R21 s_1 MN1:S 0.7",
         ])
-        cal = calibrate_pdk_basis_from_spf(synth_spf, pdk_id="generic_28nm_hkmg_1p9m", w_nmos_um=36.0, w_pmos_um=24.0)
+        cal = calibrate_pdk_basis_from_spf(synth_spf, pdk_id="28nm", w_nmos_um=36.0, w_pmos_um=24.0)
         self.assertTrue(cal["ok"])
         inv = cal["live_inversion_report"]["inverted_params"]
         for k in ("nmos_lvt.k_rg", "nmos_lvt.k_rd", "nmos_lvt.k_rs", "pmos_lvt.k_rd",
@@ -494,7 +494,7 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
 
         plan = build_fast_4corner_signoff_plan(
             {"work_dir": "/tmp/acs_work"},
-            {"pdk_id": "generic_28nm_hkmg_1p9m", "eda_paths": {}},
+            {"pdk_id": "28nm", "eda_paths": {}},
             {"cell": "WB_DIFF_AMP", "corners": ["tt", "ss", "ff", "sf"], "mt_threads": 4},
             "JOB_PUB_4C",
         )
@@ -518,7 +518,7 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
         self.assertTrue(snap.is_file())
         txt = snap.read_text(encoding="utf-8")
         self.assertIn("window.__COLAYOUT_OFFLINE_BUNDLE__", txt)
-        self.assertIn("SKY130_WB_TIA_FE", txt)
+        self.assertIn("WB_TIA_FE_130NM", txt)
 
     def test_17_zero_nda_leaks_and_os_line_endings(self):
         forbidden = [
@@ -531,6 +531,8 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
             (r"211\.137\.106\.138|211_137_106_138", "PERSONAL_IP"),
             (r"\b31055\b", "PERSONAL_PORT"),
             (r"m12_agc", "PRIVATE_LIB"),
+            (r"\b(?:tsmc|gf45|skywater|sky130|hkmg|spclo|hpc\+|hkc\+|cmos180|rf-?soi)\b", "PROCESS_PREFIX_OR_SUFFIX"),
+            (r"generic\s+\d+nm|\d+nm\s+(?:hkmg|finfet|analog|process|rf-?soi|soi|hpc|hkc|cmos|open|bulk|planar|rf)\b|custom\s+\d+nm", "NODE_PREFIX_OR_SUFFIX"),
         ]
         # Exclude this test file itself (which contains the forbidden pattern literals)
         scan = scan_directory_for_leaks(ROOT, forbidden)

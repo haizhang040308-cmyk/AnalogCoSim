@@ -166,7 +166,7 @@
     </section>
 
     <section class="kpi-strip">
-      <div class="kpi"><div class="v">38.6% &rarr; 3.1%</div><div class="k"><span class="lang-zh">28nm HKMG 1-Shot 基底泛化 5 路均误（2 套独立盲测均值 1.7%）</span><span class="lang-en">28nm HKMG 1-Shot basis 5-circuit BW err (2 blind tests avg 1.7%)</span></div></div>
+      <div class="kpi"><div class="v">38.6% &rarr; 3.1%</div><div class="k"><span class="lang-zh">28nm 1-Shot 基底泛化 5 路均误（2 套独立盲测均值 1.7%）</span><span class="lang-en">28nm 1-Shot basis 5-circuit BW err (2 blind tests avg 1.7%)</span></div></div>
       <div class="kpi"><div class="v">127&times; Speedup</div><div class="k"><span class="lang-zh">14,892 RC 压缩为 11 颗开关代理 · APS conservative 满精度复现</span><span class="lang-en">14,892 RC compressed to 11 switchable elements under APS conservative</span></div></div>
       <div class="kpi"><div class="v">7/7 PASS</div><div class="k"><span class="lang-zh">0-PDK 黄金自检仅耗时 36 ms · 纯 Python 零依赖 + 9 MCP Tools</span><span class="lang-en">7-stage zero-PDK self-check in 36 ms · 0 deps + 9 MCP Tools</span></div></div>
       <div class="kpi"><div class="v">0 Leaks</div><div class="k"><span class="lang-zh">常开安全红线（裸 SSH / PDK / .cdslck）+ 全仓零泄露门禁</span><span class="lang-en">Always-on safety fence (SSH / PDK / .cdslck) + 0-leak gate</span></div></div>
@@ -185,10 +185,10 @@
             <div class="ctrl-row">
               <div class="ctrl-head"><span><span class="lang-zh">目标工艺模板 (PDK)</span><span class="lang-en">Target PDK Profile</span></span></div>
               <select id="pdkSel" onchange="updateLab()">
-                <option value="28nm" selected>Generic 28nm HKMG (1P9M)</option>
-                <option value="sky130">SkyWater SKY130 Open (130nm 1P5M)</option>
-                <option value="45soi">Generic 45nm RF-SOI</option>
-                <option value="180nm">Generic 180nm Analog</option>
+                <option value="28nm" selected>28nm</option>
+                <option value="130nm">130nm</option>
+                <option value="45nm">45nm</option>
+                <option value="180nm">180nm</option>
               </select>
             </div>
             <div class="ctrl-row">
@@ -250,8 +250,8 @@
 
     <section id="s28-zeroshot">
       <h2>
-        <span class="lang-zh">🧬 28nm HKMG 四阶段人机协同 &amp; AI 1-Shot 跨电路基底泛化实测（通用脱敏口径）</span>
-        <span class="lang-en">🧬 28nm HKMG 4-Stage Human-in-the-Loop &amp; AI 1-Shot Cross-Circuit Basis Transfer</span>
+        <span class="lang-zh">🧬 28nm 四阶段人机协同 &amp; AI 1-Shot 跨电路基底泛化实测</span>
+        <span class="lang-en">🧬 28nm 4-Stage Human-in-the-Loop &amp; AI 1-Shot Cross-Circuit Basis Transfer</span>
       </h2>
       <div class="grid2" style="margin-bottom:18px;">
         <div class="card">
@@ -289,7 +289,7 @@
     </section>
 
     <section id="benchmarks">
-      <h2><span class="lang-zh">两大 100% 公开可复现案例实录（零 NDA · SkyWater SKY130）</span><span class="lang-en">Two 100% Open Reproducible Benchmarks (Zero NDA · SkyWater SKY130)</span></h2>
+      <h2><span class="lang-zh">两大 100% 公开可复现案例实录（零 NDA · 130nm）</span><span class="lang-en">Two 100% Open Reproducible Benchmarks (Zero NDA · 130nm)</span></h2>
       <div class="grid2">
         <div class="card">
           <span class="badge b-amber">CASE 1 · 前仿预估 &rarr; 寄生消融 &rarr; .spf 误差校准闭环</span>
@@ -313,7 +313,7 @@
             <li><strong>2 轮熔断交还主驾（Round 2）</strong>：<span class="lang-zh">助手连续 2 轮仍漏跑最差角，立刻停手并汇总 2,760 字三段式简报交给工程师决定，绝不盲烧 License。</span><span class="lang-en">Stops blind retries after 2 rounds and hands a concise 3-part briefing back to the engineer.</span></li>
             <li><strong>双角 EMX + GSGSG T-Coil（Round 3）</strong>：<span class="lang-zh">无源性实测 <code>max_sv=0.96329 &le; 1.01</code> 放行；100 &mu;m 探针 T-Coil 带宽 <code>25.2 &rarr; 62.5 GHz</code>。</span><span class="lang-en">Passive EMX verified (<code>max_sv=0.96329</code>); 100 &mu;m GSGSG T-Coil extends BW <code>25.2 &rarr; 62.5 GHz</code>.</span></li>
           </ul>
-          <pre><code>python3 examples/case1_sky130_wideband_pex_ablation/run_case1_repro.py
+          <pre><code>python3 examples/case1_130nm_wideband_pex_ablation/run_case1_repro.py
 python3 examples/case2_supervisor_fake_postsim_fuse/run_case2_repro.py</code></pre>
         </div>
       </div>
@@ -352,10 +352,10 @@ python3 scripts/verify_public_release.py</code></pre>
 
   <script>
     const PDK_MDL = {
-      "28nm": { rsh: 0.240, ca: 0.055, cf: 0.074, cc: 0.165, rgsh: 18.0, rcC: 1.20, rcR: 1.28, lg: 0.03, name: "generic_28nm_hkmg_1p9m" },
-      sky130: { rsh: 0.095, ca: 0.042, cf: 0.068, cc: 0.145, rgsh: 48.0, rcC: 1.18, rcR: 1.24, lg: 0.15, name: "sky130_1p5m_open" },
-      "45soi": { rsh: 0.160, ca: 0.036, cf: 0.060, cc: 0.140, rgsh: 22.0, rcC: 1.16, rcR: 1.22, lg: 0.045, name: "generic_45nm_rfsoi_template" },
-      "180nm": { rsh: 0.075, ca: 0.038, cf: 0.062, cc: 0.130, rgsh: 10.0, rcC: 1.15, rcR: 1.20, lg: 0.18, name: "cmos180_analog_template" }
+      "28nm": { rsh: 0.240, ca: 0.055, cf: 0.074, cc: 0.165, rgsh: 18.0, rcC: 1.20, rcR: 1.28, lg: 0.03, name: "28nm" },
+      "130nm": { rsh: 0.095, ca: 0.042, cf: 0.068, cc: 0.145, rgsh: 48.0, rcC: 1.18, rcR: 1.24, lg: 0.15, name: "130nm" },
+      "45nm": { rsh: 0.160, ca: 0.036, cf: 0.060, cc: 0.140, rgsh: 22.0, rcC: 1.16, rcR: 1.22, lg: 0.045, name: "45nm" },
+      "180nm": { rsh: 0.075, ca: 0.038, cf: 0.062, cc: 0.130, rgsh: 10.0, rcC: 1.15, rcR: 1.20, lg: 0.18, name: "180nm" }
     };
     const SPLITS = [
       { m: 2, nf: 12, wf: 2.0, tag: "" },

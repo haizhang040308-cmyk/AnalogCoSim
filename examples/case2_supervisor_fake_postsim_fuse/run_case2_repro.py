@@ -10,7 +10,7 @@ from backend.bus_supervisor import (
 from backend.auto_ind_gen_v4 import optimize_gsgsg_tcoil
 from backend.pdk_manager import PROFILES_DIR, load_pdk_profile
 
-CASE1 = ROOT / "examples" / "case1_sky130_wideband_pex_ablation"
+CASE1 = ROOT / "examples" / "case1_130nm_wideband_pex_ablation"
 
 def main():
     with tempfile.TemporaryDirectory(prefix="acs_case2_") as td:
@@ -30,7 +30,7 @@ def main():
         # Round 2: Fixed config view, but still omitted worst-case corner SS_85C -> triggers 2-Round Circuit Breaker!
         a2 = audit_block_c_topsim({
             "config_view": "calibre_extracted_rcmax",
-            "netlist_header_text": 'include "sky130_wb_tia_fe_rcmax.spf"',
+            "netlist_header_text": 'include "wb_tia_fe_130nm_rcmax.spf"',
             "spectre_log_text": "reltol = 1e-3\ngmin = 1e-12\ndcOp converged",
             "required_gain_codes": ["G0", "G7", "G13"],
             "simulated_gain_codes": ["G0", "G7", "G13"],
@@ -38,13 +38,13 @@ def main():
             "simulated_corners": ["TT", "FF_110C"],
         })
         r2_c = evaluate_stage_gate(bus, "C_TOP_POSTSIM", a2)["block"]
-        briefing = build_three_part_briefing({"project": {"top_core": "SKY130_WB_TIA_FE"}}, bus.read_bus_snapshot())
+        briefing = build_three_part_briefing({"project": {"top_core": "WB_TIA_FE_130NM"}}, bus.read_bus_snapshot())
         # Human reviews 3-part briefing and resets gate for clean rebuild
         resolve_escalation(bus, "C_TOP_POSTSIM", decision="RETRY_RESET", comment="Run full PVT incl. SS_85C & full eye columns")
         # Round 3: Verified clean post-sim + passive RCMAX EMX -> SIGNED_OFF!
         a3 = audit_block_c_topsim({
             "config_view": "starrc_extracted_rcmax",
-            "netlist_header_text": 'include "sky130_wb_tia_fe_rcmax.spf"',
+            "netlist_header_text": 'include "wb_tia_fe_130nm_rcmax.spf"',
             "spectre_log_text": "reltol = 1e-3\ngmin = 1e-12\ndcOp converged",
             "required_gain_codes": ["G0", "G7", "G13"],
             "simulated_gain_codes": ["G0", "G7", "G13"],
@@ -66,7 +66,7 @@ def main():
             "min_real_z_ohm": 2.3,
         })
         r_emx = evaluate_stage_gate(bus, "B_EMX_PASSIVE", emx_audit)["block"]
-        pdk = load_pdk_profile("sky130_1p5m_open", PROFILES_DIR)
+        pdk = load_pdk_profile("130nm", PROFILES_DIR)
         tcoil = optimize_gsgsg_tcoil(gsgsg_pitch_um=100.0, role="RX_IN", c_pad_ff=30.0, c_esd_ff=50.0, c_load_ff=40.0, pdk_profile=pdk)
         brief_str = str(briefing.get("text") or briefing.get("markdown") or briefing)
         out = {
@@ -74,7 +74,7 @@ def main():
             "round2_circuit_breaker": {"state": r2_c["state"], "verdict": r2_c["last_verdict"], "round": r2_c["audit_round"], "briefing_chars": len(brief_str)},
             "round3_clean_signoff": {"state": r3_c["state"], "verdict": r3_c["last_verdict"], "findings": len(r3_c["findings"])},
             "emx_dual_corner_signoff": {"state": r_emx["state"], "verdict": r_emx["last_verdict"], "max_sv": r_emx["metrics"].get("max_sv_bound"), "passive_violations": r_emx["metrics"].get("passive_violations")},
-            "gsgsg_tcoil_sky130": {
+            "gsgsg_tcoil_130nm": {
                 "bw_no_tcoil_ghz": tcoil["tcoil_target"]["bw_no_tcoil_ghz"],
                 "bw_with_tcoil_ghz": tcoil["tcoil_target"]["bw_with_tcoil_ghz"],
                 "l1_ph": tcoil["tcoil_target"]["l1_coil_ph"],

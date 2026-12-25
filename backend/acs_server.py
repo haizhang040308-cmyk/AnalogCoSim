@@ -159,7 +159,7 @@ class ProjectStore:
         with STATE_LOCK:
             raw = self.state_path.read_text(encoding="utf-8")
             self._state = json.loads(raw)
-            self._state.setdefault("active_pdk_id", "sky130_1p5m_open")
+            self._state.setdefault("active_pdk_id", "130nm")
             self._state.setdefault("agent_proposals", [])
             self._state.setdefault("agent_tasks", [])
             self._state.setdefault("rcc_nodes", [])
@@ -389,7 +389,7 @@ class ProjectStore:
 
     def get_active_pdk(self) -> Dict[str, Any]:
         with STATE_LOCK:
-            pid = self._state.get("active_pdk_id", "sky130_1p5m_open")
+            pid = self._state.get("active_pdk_id", "130nm")
             try:
                 return load_pdk_profile(pid, self.profiles_dir)
             except Exception:
@@ -886,7 +886,7 @@ class ProjectStore:
         with STATE_LOCK:
             min_gap = float(payload.get("min_gap_um", 4.0))
             keep_sym = bool(payload.get("keep_symmetry", True))
-            pdk_id = str(payload.get("pdk_id") or self.get_active_pdk().get("pdk_id", "generic_28nm_hkmg_1p9m"))
+            pdk_id = str(payload.get("pdk_id") or self.get_active_pdk().get("pdk_id", "28nm"))
             self._push_undo("Auto 收紧布局并折算前仿等效 RC")
             res = auto_tighten_floorplan_state(
                 self._state, pdk_id=pdk_id, min_gap_um=min_gap, keep_symmetry=keep_sym
@@ -916,7 +916,7 @@ class ProjectStore:
             spf_txt = str(payload.get("spf_text", "") or "").strip()
             if not spf_txt:
                 spf_txt = str(getattr(self, "_last_live_spf_text", "") or "").strip()
-            pdk_id = str(payload.get("pdk_id") or self.get_active_pdk().get("pdk_id", "generic_28nm_hkmg_1p9m"))
+            pdk_id = str(payload.get("pdk_id") or self.get_active_pdk().get("pdk_id", "28nm"))
             corner = str(payload.get("corner", "rcmax") or "rcmax")
             proj = self._state.get("project") or {}
             cell = str(payload.get("subckt_name") or proj.get("top_core") or "DUT_CELL")
@@ -1629,7 +1629,7 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                     return
 
                 if path == "/api/presim/predict":
-                    pdk_id = str(body.get("pdk_id") or store.get_active_pdk().get("pdk_id", "generic_28nm_hkmg_1p9m"))
+                    pdk_id = str(body.get("pdk_id") or store.get_active_pdk().get("pdk_id", "28nm"))
                     pred = predict_node_parasitics(
                         net_name=str(body.get("net_name", "OUTP")),
                         pdk_id=pdk_id,
@@ -1655,7 +1655,7 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                     return
 
                 if path == "/api/pdk/calibrate_basis":
-                    pdk_id = str(body.get("pdk_id") or store.get_active_pdk().get("pdk_id", "generic_28nm_hkmg_1p9m"))
+                    pdk_id = str(body.get("pdk_id") or store.get_active_pdk().get("pdk_id", "28nm"))
                     res = calibrate_pdk_basis_from_spf(
                         spf_text=str(body.get("spf_text", "")),
                         pdk_id=pdk_id,
@@ -1695,7 +1695,7 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                     wd = str(body.get("work_dir", "")).strip()
                     force_ref = bool(body.get("force_refresh"))
                     srv_id = str(srv.get("id", "local"))
-                    pdk_id = store.get_active_pdk().get("pdk_id", "sky130_1p5m_open")
+                    pdk_id = store.get_active_pdk().get("pdk_id", "130nm")
                     peek_cache = getattr(store, "_peek_cache", None)
                     if peek_cache is None:
                         peek_cache = {}

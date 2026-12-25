@@ -103,7 +103,7 @@
 
 ### 1. 用 1 颗母模 `M0: S28_CAL_CTLE` 摸清并锁死 28nm 寄生底子
 
-AI 先把这套 28nm HKMG 逻辑库里的器件从头扫了一遍（`TT 25 °C, L=30 nm, W=12 µm, nf=12, wf=1 µm, |Vds|=0.45 V`）：确认库里没有 `0.9 V` 核心 RFMOS，实测 `LVT NMOS` 截止频率 **`454.5 GHz`**、`LVT PMOS` **`429.6 GHz`**。
+AI 先把这套 28nm 逻辑库里的器件从头扫了一遍（`TT 25 °C, L=30 nm, W=12 µm, nf=12, wf=1 µm, |Vds|=0.45 V`）：确认库里没有 `0.9 V` 核心 RFMOS，实测 `LVT NMOS` 截止频率 **`454.5 GHz`**、`LVT PMOS` **`429.6 GHz`**。
 
 随后构建 1 颗集齐 6 类高速核心器件（`LVT NMOS / LVT PMOS / 60 nm 尾流管 / 低阻与高阻多晶硅电阻 / MOM 电容`）的代表母模 **`M0: S28_CAL_CTLE`**（`17.10 × 18.70 µm = 319.8 µm²`, `AR 1.09:1`, `210` 组多过孔 / `0` 单孔，实过 `0` Hard DRC / `0` ERC / `LVS CORRECT`，并隔离 MOM 重复计容至 `0.00 fF`）。
 
@@ -120,7 +120,7 @@ AI 先把这套 28nm HKMG 逻辑库里的器件从头扫了一遍（`TT 25 °C, 
 - **`T1 / T2 / T3`（3 套横向校验电路）**：不参与参数拟合，用来验证并定型整套提取与自动线长方法；
 - **`T4 / T5`（2 套完全独立的盲测电路）**：参数与方法全部定型后新开的两套互补架构——`T4` 为全 NMOS 两级级联 Cherry-Hooper、`T5` 为无尾流源 NMOS+PMOS 互补电流复用差分级——均在画版图前直接出预测，再从零落片抽真后仿对答案。
 
-![28nm HKMG 六套真实 GDS 签核版图同框展示：上排 M0 标定母模与两套独立盲测 T4 两级 Cherry-Hooper / T5 互补电流复用差分级，下排 T1 光通信反相器 TIA / T2 宽带共源共栅 Cascode / T3 宽带并馈差分级，全部 0 Hard DRC / 0 ERC / LVS PASS 且 0 单孔](images/fig4_pdk_cal_4layouts.png)
+![28nm 六套真实 GDS 签核版图同框展示：上排 M0 标定母模与两套独立盲测 T4 两级 Cherry-Hooper / T5 互补电流复用差分级，下排 T1 光通信反相器 TIA / T2 宽带共源共栅 Cascode / T3 宽带并馈差分级，全部 0 Hard DRC / 0 ERC / LVS PASS 且 0 单孔](images/fig4_pdk_cal_4layouts.png)
 
 ![仅凭 M0 母模基底 + 自动线长跨电路盲测实测对比（Spectre APS conservative, RCMAX）：紫色虚线（画版图前直接预测）紧贴绿色实线（数千至两万颗真实 StarRC 提取），5 套全新电路平均带宽误差由理想前仿的 38.6% 降至 3.1%，两套独立盲测 T4 (-1.2%) 与 T5 (+2.2%) 误差均在 2.2% 以内](images/fig5_cross_circuit_blind_transfer.png)
 

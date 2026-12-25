@@ -30,7 +30,7 @@ def build_standalone_html(
     if exclude_nda:
         profiles_meta = [p for p in profiles_meta if "nda_foundry_pdk" not in p["pdk_id"].lower()]
     full_profiles = {p["pdk_id"]: load_pdk_profile(p["pdk_id"], PROFILES_DIR) for p in profiles_meta}
-    fallback_id = "tsmc28hpc_1p9m_template" if exclude_nda else "sky130_1p5m_open"
+    fallback_id = "28nm" if exclude_nda else "130nm"
     active_id = state.get("active_pdk_id", fallback_id)
     if exclude_nda and "nda_foundry_pdk" in str(active_id).lower():
         active_id = fallback_id

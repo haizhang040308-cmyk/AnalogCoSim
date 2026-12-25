@@ -3,7 +3,7 @@
 """
 generate_open_benchmarks.py — Build 100% Open, Zero-NDA, Reproducible Benchmark Cases
 for AnalogCoSim Public Release:
-  - Case 1: examples/case1_sky130_wideband_pex_ablation/
+  - Case 1: examples/case1_130nm_wideband_pex_ablation/
       Real binary GDSII (.gds), StarRC DSPF (.spf), physics-computed Touchstone (.s2p)
       ablation tracks (IDEAL / R_ONLY / C_ONLY / RC_FULL + dual-corner passive inductor),
       Calibre LVS/ERC & DRC reports, plus standalone repro script.
@@ -11,7 +11,7 @@ for AnalogCoSim Public Release:
       Complete PROJECT_BUS lifecycle demonstrating fake post-sim interception,
       ERC Soft-Connect filtering, 2-round circuit breaker escalation, 3-part briefing,
       human resolution, and GSGSG T-Coil synthesis.
-  - Also writes `data/v19_project_state.json` (rich Sky130 open benchmark state) so
+  - Also writes `data/v19_project_state.json` (rich 130nm benchmark state) so
     both the live server and the standalone GitHub Pages demo open directly on real data.
 """
 from __future__ import annotations
@@ -43,7 +43,7 @@ def _write_wideband_stage_s2p(
 ) -> float:
     """
     Generate a physically exact passive-normalized 2-port Touchstone .s2p
-    representing a SKY130 wideband shunt-peaked interstage transfer response:
+    representing a 130nm wideband shunt-peaked interstage transfer response:
       H(jw) = H0 * (1 + jw * L / R_load) / (1 + jw * (R_load + R_ser) * C + (jw)^2 * L * C)
     Returns exact -3 dB bandwidth in GHz.
     """
@@ -119,10 +119,10 @@ def _write_inductor_s2p(out_path: pathlib.Path, l_ph: float, r_dc_ohm: float, c_
 
 
 def build_case1() -> dict:
-    c1 = ROOT / "examples" / "case1_sky130_wideband_pex_ablation"
+    c1 = ROOT / "examples" / "case1_130nm_wideband_pex_ablation"
     c1.mkdir(parents=True, exist_ok=True)
 
-    # 1. Real Binary GDSII: Symmetric SKY130 Differential Wideband Front-End + Top Metal Inductors
+    # 1. Real Binary GDSII: Symmetric 130nm Differential Wideband Front-End + Top Metal Inductors
     rects: List[Tuple[int, int, float, float, float, float]] = [
         # Deep N-Well & N-Well Guard Ring (64:18 dnwell, 64:20 nwell)
         (64, 18, 12.0, -34.0, 148.0, 34.0),
@@ -178,18 +178,18 @@ def build_case1() -> dict:
         (72, 20, 78.0, 54.0, "IND_PK_P"),
         (72, 20, 78.0, -54.0, "IND_PK_N"),
     ]
-    gds_bytes = encode_simple_gds("SKY130_WB_TIA_FE", rects, labels)
-    gds_path = c1 / "sky130_wb_tia_fe.gds"
+    gds_bytes = encode_simple_gds("WB_TIA_FE_130NM", rects, labels)
+    gds_path = c1 / "wb_tia_fe_130nm.gds"
     gds_path.write_bytes(gds_bytes)
 
     # 2. Real StarRC DSPF (.spf) with dominant C_cpl aggressor on MID_P
     spf_text = """*|DSPF 1.3
-*|DESIGN "SKY130_WB_TIA_FE"
+*|DESIGN "WB_TIA_FE_130NM"
 *|DATE "2026-12-22"
 *|VENDOR "OpenBenchmark"
 *|PROGRAM "StarRC"
-* TCAD_GRD_FILE <OPEN_PDK_ROOT>/sky130A/RCMAX_ccworst.nxtgrd
-.SUBCKT SKY130_WB_TIA_FE IN_P IN_N OUT_P OUT_N AVDD AVSS
+* TCAD_GRD_FILE <OPEN_PDK_ROOT>/pdk_130nm/RCMAX_ccworst.nxtgrd
+.SUBCKT WB_TIA_FE_130NM IN_P IN_N OUT_P OUT_N AVDD AVSS
 
 *|NET MID_P 44.6f
 *|P (MID_P B 0 77.0 12.5)
@@ -230,9 +230,9 @@ R_INP_1 IN_P M1_P:G 2.60
 C_INP_G1 IN_P AVSS 18.0f
 C_INP_CPL1 IN_P AVSS 6.5f
 
-.ENDS SKY130_WB_TIA_FE
+.ENDS WB_TIA_FE_130NM
 """
-    spf_path = c1 / "sky130_wb_tia_fe_rcmax.spf"
+    spf_path = c1 / "wb_tia_fe_130nm_rcmax.spf"
     spf_path.write_text(spf_text, encoding="utf-8")
 
     # 3. Physics-computed 4-Track S2P Ablation Suite (Pre-Ideal / R_ONLY / C_ONLY / RC_FULL)
@@ -252,8 +252,8 @@ C_INP_CPL1 IN_P AVSS 6.5f
         "##################################################\n"
         "#   CORRECT     #\n"
         "##################################################\n"
-        "LAYOUT NAME:         SKY130_WB_TIA_FE\n"
-        "SOURCE NAME:         SKY130_WB_TIA_FE\n"
+        "LAYOUT NAME:         WB_TIA_FE_130NM\n"
+        "SOURCE NAME:         WB_TIA_FE_130NM\n"
         "Ports:               6      6\n"
         "Nets:                18     18\n"
         "Instances:           28     28\n"
@@ -266,8 +266,8 @@ C_INP_CPL1 IN_P AVSS 6.5f
         "##################################################\n"
         "#   CORRECT     #\n"
         "##################################################\n"
-        "LAYOUT NAME:         SKY130_WB_TIA_FE\n"
-        "SOURCE NAME:         SKY130_WB_TIA_FE\n"
+        "LAYOUT NAME:         WB_TIA_FE_130NM\n"
+        "SOURCE NAME:         WB_TIA_FE_130NM\n"
         "Ports:               6      6\n"
         "Nets:                18     18\n"
         "Instances:           28     28\n"
@@ -276,7 +276,7 @@ C_INP_CPL1 IN_P AVSS 6.5f
         encoding="utf-8",
     )
     (c1 / "calibre_after.drc.sum").write_text(
-        "Rule File Title: SkyWater SKY130 1P5M Open DRC\n"
+        "Rule File Title: 130nm DRC\n"
         "RULECHECK M1_DENS_1 ... TOTAL Result Count = 3\n"
         "RULECHECK MET3_SPACE_1 ... TOTAL Result Count = 0\n"
         "RULECHECK VIA2_ENC_1 ... TOTAL Result Count = 0\n",
@@ -286,7 +286,7 @@ C_INP_CPL1 IN_P AVSS 6.5f
     # 5. Standalone Case 1 Repro Script
     (c1 / "run_case1_repro.py").write_text(
         '#!/usr/bin/env python3\n'
-        '"""Reproduce Case 1: Sky130 GDSII Binary Parse + StarRC SPF Ablation + ERC 4-Way Audit."""\n'
+        '"""Reproduce Case 1: 130nm GDSII Binary Parse + StarRC SPF Ablation + ERC 4-Way Audit."""\n'
         'import json, math, pathlib, sys\n'
         'ROOT = pathlib.Path(__file__).resolve().parents[2]\n'
         'sys.path.insert(0, str(ROOT))\n'
@@ -311,9 +311,9 @@ C_INP_CPL1 IN_P AVSS 6.5f
         '            return f\n'
         '    return freqs[-1]\n\n'
         'def main():\n'
-        '    pdk = load_pdk_profile("sky130_1p5m_open", PROFILES_DIR)\n'
-        '    gds = parse_gds_bytes_to_colayout_state((HERE / "sky130_wb_tia_fe.gds").read_bytes(), active_pdk=pdk)\n'
-        '    spf_raw = (HERE / "sky130_wb_tia_fe_rcmax.spf").read_text(encoding="utf-8")\n'
+        '    pdk = load_pdk_profile("130nm", PROFILES_DIR)\n'
+        '    gds = parse_gds_bytes_to_colayout_state((HERE / "wb_tia_fe_130nm.gds").read_bytes(), active_pdk=pdk)\n'
+        '    spf_raw = (HERE / "wb_tia_fe_130nm_rcmax.spf").read_text(encoding="utf-8")\n'
         '    spf = parse_dspf_parasitics(spf_raw)\n'
         '    c_only_spf = generate_ablation_spf(spf_raw, mode="C_ONLY")\n'
         '    r_only_spf = generate_ablation_spf(spf_raw, mode="R_ONLY")\n'
@@ -375,7 +375,7 @@ def build_case2() -> None:
         ')\n'
         'from backend.auto_ind_gen_v4 import optimize_gsgsg_tcoil\n'
         'from backend.pdk_manager import PROFILES_DIR, load_pdk_profile\n\n'
-        'CASE1 = ROOT / "examples" / "case1_sky130_wideband_pex_ablation"\n\n'
+        'CASE1 = ROOT / "examples" / "case1_130nm_wideband_pex_ablation"\n\n'
         'def main():\n'
         '    with tempfile.TemporaryDirectory(prefix="acs_case2_") as td:\n'
         '        bus = ProjectBusClient(local_bus_dir=pathlib.Path(td))\n'
@@ -394,7 +394,7 @@ def build_case2() -> None:
         '        # Round 2: Fixed config view, but still omitted worst-case corner SS_85C -> triggers 2-Round Circuit Breaker!\n'
         '        a2 = audit_block_c_topsim({\n'
         '            "config_view": "calibre_extracted_rcmax",\n'
-        '            "netlist_header_text": \'include "sky130_wb_tia_fe_rcmax.spf"\',\n'
+        '            "netlist_header_text": \'include "wb_tia_fe_130nm_rcmax.spf"\',\n'
         '            "spectre_log_text": "reltol = 1e-3\\ngmin = 1e-12\\ndcOp converged",\n'
         '            "required_gain_codes": ["G0", "G7", "G13"],\n'
         '            "simulated_gain_codes": ["G0", "G7", "G13"],\n'
@@ -402,13 +402,13 @@ def build_case2() -> None:
         '            "simulated_corners": ["TT", "FF_110C"],\n'
         '        })\n'
         '        r2_c = evaluate_stage_gate(bus, "C_TOP_POSTSIM", a2)["block"]\n'
-        '        briefing = build_three_part_briefing({"project": {"top_core": "SKY130_WB_TIA_FE"}}, bus.read_bus_snapshot())\n'
+        '        briefing = build_three_part_briefing({"project": {"top_core": "WB_TIA_FE_130NM"}}, bus.read_bus_snapshot())\n'
         '        # Human reviews 3-part briefing and resets gate for clean rebuild\n'
         '        resolve_escalation(bus, "C_TOP_POSTSIM", decision="RETRY_RESET", comment="Run full PVT incl. SS_85C & full eye columns")\n'
         '        # Round 3: Verified clean post-sim + passive RCMAX EMX -> SIGNED_OFF!\n'
         '        a3 = audit_block_c_topsim({\n'
         '            "config_view": "starrc_extracted_rcmax",\n'
-        '            "netlist_header_text": \'include "sky130_wb_tia_fe_rcmax.spf"\',\n'
+        '            "netlist_header_text": \'include "wb_tia_fe_130nm_rcmax.spf"\',\n'
         '            "spectre_log_text": "reltol = 1e-3\\ngmin = 1e-12\\ndcOp converged",\n'
         '            "required_gain_codes": ["G0", "G7", "G13"],\n'
         '            "simulated_gain_codes": ["G0", "G7", "G13"],\n'
@@ -430,7 +430,7 @@ def build_case2() -> None:
         '            "min_real_z_ohm": 2.3,\n'
         '        })\n'
         '        r_emx = evaluate_stage_gate(bus, "B_EMX_PASSIVE", emx_audit)["block"]\n'
-        '        pdk = load_pdk_profile("sky130_1p5m_open", PROFILES_DIR)\n'
+        '        pdk = load_pdk_profile("130nm", PROFILES_DIR)\n'
         '        tcoil = optimize_gsgsg_tcoil(gsgsg_pitch_um=100.0, role="RX_IN", c_pad_ff=30.0, c_esd_ff=50.0, c_load_ff=40.0, pdk_profile=pdk)\n'
         '        brief_str = str(briefing.get("text") or briefing.get("markdown") or briefing)\n'
         '        out = {\n'
@@ -438,7 +438,7 @@ def build_case2() -> None:
         '            "round2_circuit_breaker": {"state": r2_c["state"], "verdict": r2_c["last_verdict"], "round": r2_c["audit_round"], "briefing_chars": len(brief_str)},\n'
         '            "round3_clean_signoff": {"state": r3_c["state"], "verdict": r3_c["last_verdict"], "findings": len(r3_c["findings"])},\n'
         '            "emx_dual_corner_signoff": {"state": r_emx["state"], "verdict": r_emx["last_verdict"], "max_sv": r_emx["metrics"].get("max_sv_bound"), "passive_violations": r_emx["metrics"].get("passive_violations")},\n'
-        '            "gsgsg_tcoil_sky130": {\n'
+        '            "gsgsg_tcoil_130nm": {\n'
         '                "bw_no_tcoil_ghz": tcoil["tcoil_target"]["bw_no_tcoil_ghz"],\n'
         '                "bw_with_tcoil_ghz": tcoil["tcoil_target"]["bw_with_tcoil_ghz"],\n'
         '                "l1_ph": tcoil["tcoil_target"]["l1_coil_ph"],\n'
@@ -459,16 +459,16 @@ def build_case2() -> None:
 
 
 def build_default_open_project_state(c1_info: dict) -> None:
-    """Create rich open-source Sky130 benchmark state for live server & GitHub Pages demo."""
+    """Create rich open-source 130nm benchmark state for live server & GitHub Pages demo."""
     state = {
-        "active_pdk_id": "sky130_1p5m_open",
+        "active_pdk_id": "130nm",
         "project": {
-            "name": "SkyWater SKY130 Wideband Optical/RF TIA Front-End (Open Reproducible Benchmark)",
-            "pdk": "SkyWater SKY130 Open PDK (1P5M Apache-2.0)",
-            "metal_option": "1P5M_LI1_MET1_5",
-            "oa_library": "SKY130_OPEN_BENCH_LIB",
-            "top_core": "SKY130_WB_TIA_FE",
-            "top_chip": "SKY130_WB_TIA_CHIP",
+            "name": "130nm Wideband Optical/RF TIA Front-End (Open Reproducible Benchmark)",
+            "pdk": "130nm",
+            "metal_option": "MET5_MET4",
+            "oa_library": "OPEN_BENCH_130NM_LIB",
+            "top_core": "WB_TIA_FE_130NM",
+            "top_chip": "WB_TIA_CHIP_130NM",
             "lvs_view": "schematic",
             "floorplan_plan": "Symmetric Differential Left-to-Right + Dual-Corner Peaking Inductors",
             "die_bbox": [0.0, -180.0, 480.0, 180.0],
@@ -489,46 +489,46 @@ def build_default_open_project_state(c1_info: dict) -> None:
         ],
         "modules": [
             {
-                "id": "SKY130_TIA_IN", "cell": "SKY130_TIA_IN", "island": "ISO_FE", "stage": "L1_TIA", "priority": "P0",
+                "id": "TIA_IN_130NM", "cell": "TIA_IN_130NM", "island": "ISO_FE", "stage": "L1_TIA", "priority": "P0",
                 "bbox": [105.0, -34.0, 185.0, 34.0], "status": "PENDING_HUMAN_REVIEW", "agent_permission": "ROUTE_ONLY",
                 "human_approved": False, "requires_sub_dnw": True, "power_mw": 10.4, "idc_max_ma": 5.8,
                 "em_design_ma": 7.25, "delta_t_she_c": 6.4, "vds_peak_v": 1.35, "vgs_peak_v": 1.28,
                 "oxide_domain": "1.8V_CORE",
-                "devices": [{"inst": "M1_P/M1_N", "model": "sky130_fd_pr__nfet_01v8", "l_nm": 150}],
+                "devices": [{"inst": "M1_P/M1_N", "model": "nfet_130nm_1v8", "l_nm": 150}],
                 "subcells": [],
                 "notes": "Case 1 Open Benchmark Input Stage: MID_P coupling hotspot (18.4 fF) identified by C_ONLY/R_ONLY ablation.",
             },
             {
-                "id": "SKY130_OUT_DRV", "cell": "SKY130_OUT_DRV", "island": "ISO_BE", "stage": "L2_DRV", "priority": "P0",
+                "id": "OUT_DRV_130NM", "cell": "OUT_DRV_130NM", "island": "ISO_BE", "stage": "L2_DRV", "priority": "P0",
                 "bbox": [280.0, -34.0, 365.0, 34.0], "status": "FLOORPLAN_LOCKED", "agent_permission": "READ_ONLY",
                 "human_approved": True, "requires_sub_dnw": False, "power_mw": 18.0, "idc_max_ma": 10.0,
                 "em_design_ma": 12.5, "delta_t_she_c": 9.2, "vds_peak_v": 1.52, "vgs_peak_v": 1.45,
                 "oxide_domain": "1.8V_CORE",
-                "devices": [{"inst": "M2_P/M2_N", "model": "sky130_fd_pr__nfet_01v8", "l_nm": 150}],
+                "devices": [{"inst": "M2_P/M2_N", "model": "nfet_130nm_1v8", "l_nm": 150}],
                 "subcells": [],
                 "notes": "Locked output driver stage (READ_ONLY boundary enforced by HTTP 403 + coLayCheckScope).",
             },
         ],
         "inductors": [
-            {"id": "TC_IN_P", "cell": "SKY130_TCOIL_IN", "cx": 90.0, "cy": 68.0, "w": 36.0, "h": 36.0, "od": 32.0, "L_pH": 220, "role": "Input Shunt/T-Coil P", "is_series": False, "stack": "met5/met4", "dub": True, "layout_exists": True, "sfile": "examples/case1_sky130_wideband_pex_ablation/ind_pk_typical.s2p"},
-            {"id": "TC_IN_N", "cell": "SKY130_TCOIL_IN", "cx": 90.0, "cy": -68.0, "w": 36.0, "h": 36.0, "od": 32.0, "L_pH": 220, "role": "Input Shunt/T-Coil N", "is_series": False, "stack": "met5/met4", "dub": True, "layout_exists": True, "sfile": "examples/case1_sky130_wideband_pex_ablation/ind_pk_rcmax.s2p"},
-            {"id": "TC_OUT_P", "cell": "SKY130_TCOIL_OUT", "cx": 390.0, "cy": 68.0, "w": 34.0, "h": 34.0, "od": 30.0, "L_pH": 180, "role": "Output Peaking P", "is_series": False, "stack": "met5/met4", "dub": True, "layout_exists": True, "sfile": ""},
-            {"id": "TC_OUT_N", "cell": "SKY130_TCOIL_OUT", "cx": 390.0, "cy": -68.0, "w": 34.0, "h": 34.0, "od": 30.0, "L_pH": 180, "role": "Output Peaking N", "is_series": False, "stack": "met5/met4", "dub": True, "layout_exists": True, "sfile": ""},
+            {"id": "TC_IN_P", "cell": "TCOIL_IN_130NM", "cx": 90.0, "cy": 68.0, "w": 36.0, "h": 36.0, "od": 32.0, "L_pH": 220, "role": "Input Shunt/T-Coil P", "is_series": False, "stack": "met5/met4", "dub": True, "layout_exists": True, "sfile": "examples/case1_130nm_wideband_pex_ablation/ind_pk_typical.s2p"},
+            {"id": "TC_IN_N", "cell": "TCOIL_IN_130NM", "cx": 90.0, "cy": -68.0, "w": 36.0, "h": 36.0, "od": 32.0, "L_pH": 220, "role": "Input Shunt/T-Coil N", "is_series": False, "stack": "met5/met4", "dub": True, "layout_exists": True, "sfile": "examples/case1_130nm_wideband_pex_ablation/ind_pk_rcmax.s2p"},
+            {"id": "TC_OUT_P", "cell": "TCOIL_OUT_130NM", "cx": 390.0, "cy": 68.0, "w": 34.0, "h": 34.0, "od": 30.0, "L_pH": 180, "role": "Output Peaking P", "is_series": False, "stack": "met5/met4", "dub": True, "layout_exists": True, "sfile": ""},
+            {"id": "TC_OUT_N", "cell": "TCOIL_OUT_130NM", "cx": 390.0, "cy": -68.0, "w": 34.0, "h": 34.0, "od": 30.0, "L_pH": 180, "role": "Output Peaking N", "is_series": False, "stack": "met5/met4", "dub": True, "layout_exists": True, "sfile": ""},
         ],
         "critical_nets": [
             {
-                "net": "MID_P / MID_N", "priority": "P0", "stage_link": "SKY130_TIA_IN -> SKY130_OUT_DRV",
+                "net": "MID_P / MID_N", "priority": "P0", "stage_link": "TIA_IN_130NM -> OUT_DRV_130NM",
                 "c_pre_ff": 22.0, "c_budget_ff": 32.0, "c_pex_est_ff": 44.6, "r_par_ohm": 2.9,
                 "bw_sens_ghz_per_10ff": -0.85, "gd_sens_ps_per_10ff": 0.42, "i_dc_ma": 0.2, "i_rms_ma": 1.2,
                 "route_layers": "met3", "route_pts": [[185.0, 12.5], [280.0, 12.5]], "overlap_um2": 0.48,
-                "schematic_pins": ["SKY130_TIA_IN.OUT_P", "SKY130_OUT_DRV.IN_P"],
+                "schematic_pins": ["TIA_IN_130NM.OUT_P", "OUT_DRV_130NM.IN_P"],
             },
             {
-                "net": "OUT_P / OUT_N", "priority": "P1", "stage_link": "SKY130_OUT_DRV -> GSGSG_PAD",
+                "net": "OUT_P / OUT_N", "priority": "P1", "stage_link": "OUT_DRV_130NM -> GSGSG_PAD",
                 "c_pre_ff": 26.0, "c_budget_ff": 36.0, "c_pex_est_ff": 31.2, "r_par_ohm": 1.85,
                 "bw_sens_ghz_per_10ff": -0.60, "gd_sens_ps_per_10ff": 0.30, "i_dc_ma": 1.0, "i_rms_ma": 3.5,
                 "route_layers": "met4-met5", "route_pts": [[365.0, 13.0], [435.0, 13.0]], "overlap_um2": 0.0,
-                "schematic_pins": ["SKY130_OUT_DRV.OUT_P", "PAD_OUT_P"],
+                "schematic_pins": ["OUT_DRV_130NM.OUT_P", "PAD_OUT_P"],
             },
         ],
         "em_branches": [
@@ -536,16 +536,16 @@ def build_default_open_project_state(c1_info: dict) -> None:
         ],
         "rcc_nodes": [
             {
-                "net": "MID_P", "pair_net": "MID_N", "priority": "P0", "module_ids": ["SKY130_TIA_IN", "SKY130_OUT_DRV"],
+                "net": "MID_P", "pair_net": "MID_N", "priority": "P0", "module_ids": ["TIA_IN_130NM", "OUT_DRV_130NM"],
                 "c_gnd_ff": 21.0, "c_cpl_ff": 23.6, "c_tot_ff": 44.6, "c_budget_ff": 32.0, "r_tot_ohm": 2.9, "rc_delay_ps": 0.129,
                 "bw_sens_ghz_per_10ff": -0.85, "hotspot_xy": [232.0, 12.5], "layers": "met3 / met4",
                 "segments": [{"x1": 185.0, "y1": 12.5, "x2": 280.0, "y2": 12.5, "r_ohm": 2.9, "layer": "met3", "note": "Interstage differential trunk MID_P"}],
                 "plain_summary": f"Case 1 Real Ablation Hotspot: MID_P coupling C_cpl=23.6 fF (18.4 fF to AGGR_BIAS_BUS) drives BW drop {c1_info['bw_ideal']} -> {c1_info['bw_full']} GHz.",
                 "impact_text": f"C_ONLY={c1_info['bw_conly']} GHz vs R_ONLY={c1_info['bw_ronly']} GHz -> Proves coupling cap (not wire R) is the true bottleneck!",
-                "ai_fix_prompt": "Authorize ROUTE_ONLY on SKY130_TIA_IN: reroute AGGR_BIAS_BUS away from MID_P with >=3x spacing to restore BW to " + f"{c1_info['bw_fixed']} GHz.",
+                "ai_fix_prompt": "Authorize ROUTE_ONLY on TIA_IN_130NM: reroute AGGR_BIAS_BUS away from MID_P with >=3x spacing to restore BW to " + f"{c1_info['bw_fixed']} GHz.",
             },
             {
-                "net": "OUT_P", "pair_net": "OUT_N", "priority": "P1", "module_ids": ["SKY130_OUT_DRV"],
+                "net": "OUT_P", "pair_net": "OUT_N", "priority": "P1", "module_ids": ["OUT_DRV_130NM"],
                 "c_gnd_ff": 22.8, "c_cpl_ff": 8.4, "c_tot_ff": 31.2, "c_budget_ff": 36.0, "r_tot_ohm": 1.85, "rc_delay_ps": 0.058,
                 "bw_sens_ghz_per_10ff": -0.60, "hotspot_xy": [400.0, 13.0], "layers": "met4 / met5",
                 "segments": [{"x1": 365.0, "y1": 13.0, "x2": 435.0, "y2": 13.0, "r_ohm": 1.85, "layer": "met4", "note": "Output driver to GSGSG pad"}],
@@ -559,11 +559,11 @@ def build_default_open_project_state(c1_info: dict) -> None:
             {"id": "CPL_MIDP_VDD", "src": "MID_P", "dst": "AVDD", "c_ff": 5.2, "p1": [210.0, 12.5], "p2": [210.0, 62.0], "layers": "met3 <-> met4", "overlap_um2": 0.0, "reason": "Sidewall fringe capacitance to AVDD rail", "ai_fix_hint": "Acceptable once primary aggressor is removed"},
         ],
         "review_log": [
-            {"timestamp": "OpenBenchmark", "author": "D_SUPERVISOR", "target": "SKY130_WB_TIA_FE", "severity": "WARN", "message": f"Loaded open SKY130 Case 1 & Case 2 benchmark (Pre-Ideal {c1_info['bw_ideal']} GHz -> Post-RC {c1_info['bw_full']} GHz -> Post-Fix {c1_info['bw_fixed']} GHz). Click tab 1 Supervisor -> 30s Demo to replay the 2-round fuse!"},
+            {"timestamp": "OpenBenchmark", "author": "D_SUPERVISOR", "target": "WB_TIA_FE_130NM", "severity": "WARN", "message": f"Loaded open 130nm Case 1 & Case 2 benchmark (Pre-Ideal {c1_info['bw_ideal']} GHz -> Post-RC {c1_info['bw_full']} GHz -> Post-Fix {c1_info['bw_fixed']} GHz). Click tab 1 Supervisor -> 30s Demo to replay the 2-round fuse!"},
         ],
         "agent_proposals": [
             {
-                "id": "PROP_OPEN_001", "module_id": "SKY130_TIA_IN",
+                "id": "PROP_OPEN_001", "module_id": "TIA_IN_130NM",
                 "title": "[Case 1 Fix Proposal] Reroute AGGR_BIAS_BUS to eliminate 18.4 fF MID_P coupling",
                 "status": "PENDING_REVIEW",
                 "created_at": "OpenBenchmark", "author": "A_ACTIVE_LAYOUT Agent (ROUTE_ONLY)",
@@ -571,7 +571,7 @@ def build_default_open_project_state(c1_info: dict) -> None:
                 "metrics_before": {"c_tot_ff": 44.6, "c_cpl_ff": 23.6, "r_tot_ohm": 2.9, "bw_ghz": c1_info["bw_full"], "drc_err": 0, "lvs_err": 0, "erc_real_hazard": 1},
                 "metrics_after": {"c_tot_ff": 26.2, "c_cpl_ff": 5.2, "r_tot_ohm": 1.8, "bw_ghz": c1_info["bw_fixed"], "drc_err": 0, "lvs_err": 0, "erc_real_hazard": 0},
                 "preview_shapes": [{"layer": "met4", "bbox": [185.0, 38.0, 280.0, 41.0], "label": "Relocated AGGR_BIAS_BUS (+24um clearance)"}],
-                "skill_preview": 'coLayBuildPdkGsgsgTCoil("SKY130_OPEN_BENCH_LIB" "SKY130_TCOIL_IN" 100.0 50.0 56.0 32.0 1.60 220.0 220.0 0.45 ...)',
+                "skill_preview": 'coLayBuildPdkGsgsgTCoil("OPEN_BENCH_130NM_LIB" "TCOIL_IN_130NM" 100.0 50.0 56.0 32.0 1.60 220.0 220.0 0.45 ...)',
             }
         ],
         "agent_tasks": [],

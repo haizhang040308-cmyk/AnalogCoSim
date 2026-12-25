@@ -1,6 +1,6 @@
 {
   "active_server_id": "local_only",
-  "operation_mode": "NO_AI_AUTO",
+  "operation_mode": "AI_COLLAB",
   "servers": [
     {
       "id": "local_only",
@@ -13,7 +13,7 @@
       "work_dir": "",
       "sparam_dir": "",
       "oa_lib": "",
-      "default_pdk": "sky130_1p5m_open",
+      "default_pdk": "130nm",
       "notes": "Add your own Linux EDA server via the top-bar Server Manager UI."
     }
   ]

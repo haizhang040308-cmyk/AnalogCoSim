@@ -691,7 +691,7 @@
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;width:100%;">
         <span style="color:#7dd3fc;font-weight:700;white-space:nowrap;">🎨 Virtuoso LSW:</span>
         <select id="lswStopLevel" class="mini-sel" style="height:22px;" onchange="setLswStopLevel(Number(this.value))" title="Virtuoso 显示层级深度 (Shift+F 全展开 / Ctrl+F 折叠)">
-          <option value="32" selected>Stop=32 (全展开: 含FinFET/栅/源漏/金属)</option>
+          <option value="32" selected>Stop=32 (全展开: 含有源/栅/源漏/金属)</option>
           <option value="1">Stop=1 (展开1级子单元)</option>
           <option value="0">Stop=0 (仅顶层)</option>
         </select>
@@ -723,7 +723,7 @@
           <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
             <button class="btn" id="btnSchViewToggle" style="padding:1px 6px;font-size:10.5px;display:none;" onclick="toggleSchViewMode()" title="在 LVS/PEX 纯净视图 (schematic_lvs，0 占位) 与前仿视图 (schematic，含 C_PRE 占位) 之间一键切换"></button>
             <button class="btn" style="padding:1px 6px;font-size:10.5px;" onclick="openTopSchematicInSplit('chip')" title="一键打开整片最顶层原理图 (含数字 SPI + 电平转换 + VREF + 模拟核，双击任意块下钻)">🏠 整片总图</button>
-            <button class="btn" style="padding:1px 6px;font-size:10.5px;" onclick="openTopSchematicInSplit('core')" title="一键打开模拟射频核顶层原理图 (SKY130_WB_TIA_TOP)">⚡ 模拟核</button>
+            <button class="btn" style="padding:1px 6px;font-size:10.5px;" onclick="openTopSchematicInSplit('core')" title="一键打开模拟射频核顶层原理图 (WB_TIA_TOP_130NM)">⚡ 模拟核</button>
             <button class="btn" id="btnSchUp" style="padding:1px 6px;font-size:10.5px;display:none;" onclick="schAscendHierarchy()" title="返回上一层原理图 (类似 Virtuoso Ctrl+E)">⬆️ 上一层</button>
             <button class="btn" style="padding:1px 6px;font-size:10.5px;color:#fde68a;" onclick="clearAllHighlight()" title="一键撤销原理图与版图的联动高亮框 (或点击空白处 / 再次点击 / 按 Esc)">✖ 取消高亮</button>
             <button class="btn" style="padding:1px 6px;font-size:10.5px;" onclick="fitSchCanvas()" title="原理图适配窗口">适配</button>
@@ -1378,7 +1378,7 @@
     <div class="card">
       <div class="card-title"><span>🧭 顶部 4 大一键切换速记</span></div>
       <div style="font-size:12px;color:#cbd5e1;line-height:1.6;">
-        <b>🖥️管理</b>（切服务器/公司内网读仿真文件）· <b>⚙️PDK/➕换新</b>（切 12/45/28/180nm 工艺）· <b>📚库管理器</b>（换工作目录/选 <code>cds.lib</code> 任意设计）· <b>🤖AI协作 ↔ ⚙️无AI算力</b>（AI 画新图 vs 0-Token 跑服务器全流程）
+        <b>🖥️管理</b>（切服务器/公司内网读仿真文件）· <b>⚙️PDK/➕换新</b>（切 12nm / 28nm / 45nm / 130nm / 180nm 工艺）· <b>📚库管理器</b>（换工作目录/选 <code>cds.lib</code> 任意设计）· <b>🤖AI协作 ↔ ⚙️无AI算力</b>（AI 画新图 vs 0-Token 跑服务器全流程）
       </div>
     </div>
   </div>
@@ -1498,7 +1498,7 @@
         <div class="field"><label>登录用户名</label><input type="text" id="ns_user" placeholder="如 zhangsan"></div>
         <div class="field"><label>SSH 别名 (可选，如已配~/.ssh/config)</label><input type="text" id="ns_alias" placeholder="留空则直接用 IP+端口+用户名"></div>
         <div class="field"><label>服务器工作目录 (Unix 路径)</label><input type="text" id="ns_wd" placeholder="/home/zhangsan/work"></div>
-        <div class="field"><label>默认绑定 PDK ID (可选)</label><input type="text" id="ns_pdk" placeholder="如 tsmc28hpc_1p9m_template"></div>
+        <div class="field"><label>默认绑定 PDK ID (可选)</label><input type="text" id="ns_pdk" placeholder="如 28nm"></div>
         <div class="field" style="grid-column:span 2;"><label>⚡ EDA 工具环境加载指令 (选填：若 virtuoso/emx 不在 ~/.bashrc 里，填公司的 source 或 module load)</label><input type="text" id="ns_env" placeholder="留空默认自动 source ~/.bashrc；例如 source /home/EDA/env.sh 或 module load cadence emx calibre"></div>
       </div>
       <button class="btn btn-green" style="width:100%;" onclick="saveNewServer()">💾 保存服务器并立即切换</button>
@@ -1594,7 +1594,7 @@
               <option value="RCMIN">RCMIN</option>
               <option value="CMIN">CMIN</option>
             </select>
-            <input type="text" id="so_metal_option" style="flex:1;" value="1P5M (Open SKY130)">
+            <input type="text" id="so_metal_option" style="flex:1;" value="130nm">
           </div>
         </div>
       </div>
@@ -1653,10 +1653,10 @@
     <div class="card">
       <div class="card-title"><span>🤖 方式 A：自动提取生成新 PDK Profile（上传或粘贴 LayerMap + EM/DRC 片段）</span></div>
       <div class="form-grid">
-        <div class="field"><label>工艺代号 ID (英文小写)</label><input type="text" id="np_id" value="custom_16ff_rf"></div>
-        <div class="field"><label>显示名称</label><input type="text" id="np_name" value="Custom 16nm FinFET RF"></div>
+        <div class="field"><label>工艺代号 ID (英文小写)</label><input type="text" id="np_id" value="pdk_16nm"></div>
+        <div class="field"><label>显示名称</label><input type="text" id="np_name" value="16nm"></div>
         <div class="field"><label>工艺节点 (nm)</label><input type="number" id="np_node" value="16"></div>
-        <div class="field"><label>架构 (FinFET_Bulk / PD-SOI / Planar_Bulk)</label><input type="text" id="np_arch" value="FinFET_Bulk"></div>
+        <div class="field"><label>器件架构 (Planar_Bulk / Fin / SOI)</label><input type="text" id="np_arch" value="Planar_Bulk"></div>
         <div class="field"><label>Core VDD (V)</label><input type="number" id="np_cvdd" value="0.8" step="0.1"></div>
         <div class="field"><label>IO VDD (V)</label><input type="number" id="np_ivdd" value="1.8" step="0.1"></div>
       </div>
@@ -1705,11 +1705,11 @@
           <div style="display:flex;gap:6px;">
             <input type="text" id="ps_net" value="OUTP" style="width:95px;" oninput="refreshPresimLab()" />
             <select id="ps_pdk" class="mini-sel" style="flex:1;" onchange="refreshPresimLab()">
-              <option value="generic_28nm_hkmg_1p9m" selected>Generic 28nm HKMG (1P9M)</option>
-              <option value="generic_12nm_finfet_template">Generic 12nm FinFET</option>
-              <option value="sky130_1p5m_open">SkyWater SKY130 Open (130nm)</option>
-              <option value="gf45spclo_rfsoi_template">Generic 45nm RF-SOI</option>
-              <option value="cmos180_analog_template">Generic 180nm Analog</option>
+              <option value="28nm" selected>28nm</option>
+              <option value="12nm">12nm</option>
+              <option value="130nm">130nm</option>
+              <option value="45nm">45nm</option>
+              <option value="180nm">180nm</option>
             </select>
           </div>
         </div>
@@ -1759,10 +1759,10 @@
     <div id="psTabTransfer" style="display:none;grid-template-columns:1fr 1.18fr;gap:12px;">
       <div class="card" style="margin:0;border-color:rgba(168,85,247,0.45);">
         <div class="card-title"><span>STEP A · 从 1 个代表母模 (M0 CTLE) 反演冻结 PDK 物理基底</span></div>
-        <div id="pdkBasisMeta" style="font-size:11px;color:#cbd5e1;line-height:1.5;margin-bottom:8px;">加载 28nm HKMG 验证基底中...</div>
+        <div id="pdkBasisMeta" style="font-size:11px;color:#cbd5e1;line-height:1.5;margin-bottom:8px;">加载 28nm 验证基底中...</div>
         <div id="pdkBasisGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;"></div>
         <div style="font-size:10.5px;color:#94a3b8;margin-bottom:4px;">可选：粘贴自建母模 StarRC <code>.spf</code> 文本，立即执行精确 <code>*|NET</code> + 图拓扑 BFS 反演：</div>
-        <textarea id="pdkCalSpfInput" rows="3" placeholder="留空则直接加载实测验证的 28nm HKMG M0 CTLE V3 拆层冻结基底 (SHA256=9010366e)..." style="width:100%;background:#060b16;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:6px;font-size:10.5px;font-family:var(--mono);resize:vertical;"></textarea>
+        <textarea id="pdkCalSpfInput" rows="3" placeholder="留空则直接加载实测验证的 28nm M0 CTLE V3 拆层冻结基底 (SHA256=9010366e)..." style="width:100%;background:#060b16;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:6px;font-size:10.5px;font-family:var(--mono);resize:vertical;"></textarea>
         <div style="display:flex;gap:6px;margin-top:6px;">
           <button class="btn btn-purple" style="flex:1;" onclick="runPdkBasisCalibration()">🔬 反演 / 锁定 PDK 物理基底</button>
         </div>
@@ -1999,9 +1999,9 @@ function offlineRoute(method, url, body) {
   }
   if (path === "/api/pdk/calibrate_basis") {
     return {
-      ok: true, mode: "OFFLINE_VERIFIED_28NM_HKMG", frozen_sha256: "32fa4ceabad70698d584c37fe32f1dd6",
+      ok: true, mode: "OFFLINE_VERIFIED_28NM", frozen_sha256: "32fa4ceabad70698d584c37fe32f1dd6",
       basis: {
-        pdk_id: "generic_28nm_hkmg_1p9m",
+        pdk_id: "28nm",
         calibration_source: "M0: CAL_CTLE_28NM (0-DRC/0-ERC/LVS-PASS, Zero MOM Double-Count RCMAX)",
         nmos_lvt: { c_gd: 0.1778, c_gs: 0.1866, c_ds: 0.0928, k_rg: 1059.9, k_rd: 57.0, k_rs: 68.2 },
         pmos_lvt: { c_gd: 0.1878, c_gs: 0.2500, c_ds: 0.1030, k_rg: 1822.4, k_rd: 59.2, k_rs: 22.7 },
@@ -2009,7 +2009,7 @@ function offlineRoute(method, url, body) {
         wire: { r_via_stack_ohm: 1.09, r_metal_um: 1.234, r_per_um: 1.234, c_per_um: 0.20, r_vdd: 4.41, r_vss: 1.95 },
         frozen_sha256: "9010366e1208a727",
       },
-      summary: "离线快照已载入 28nm HKMG V3 拆层基底（SHA256=9010366e）；3 横向校验 + 2 独立盲测（T4 -1.2% / T5 +2.2%）总均误 3.12%。",
+      summary: "离线快照已载入 28nm V3 拆层基底（SHA256=9010366e）；3 横向校验 + 2 独立盲测（T4 -1.2% / T5 +2.2%）总均误 3.12%。",
     };
   }
   if (path === "/api/pdk/transfer_predict") {
@@ -5980,7 +5980,7 @@ function openPresimLabModal(tightenRes = null) {
 
 async function refreshPresimLab() {
   const net = ((document.getElementById("ps_net") || {}).value || "OUTP").trim() || "OUTP";
-  const pdk = (document.getElementById("ps_pdk") || {}).value || "generic_28nm_hkmg_1p9m";
+  const pdk = (document.getElementById("ps_pdk") || {}).value || "28nm";
   const L = Number((document.getElementById("ps_len") || {}).value || 16);
   const S = Number((document.getElementById("ps_sp") || {}).value || 0.36);
   const spIdx = Number((document.getElementById("ps_split") || {}).value || 1);
@@ -6048,7 +6048,7 @@ function switchPresimTab(tab) {
 async function runPdkBasisCalibration() {
   try {
     const spfTxt = ((document.getElementById("pdkCalSpfInput") || {}).value || "").trim();
-    const res = await apiPost("/api/pdk/calibrate_basis", { spf_text: spfTxt, pdk_id: "generic_28nm_hkmg_1p9m" });
+    const res = await apiPost("/api/pdk/calibrate_basis", { spf_text: spfTxt, pdk_id: "28nm" });
     ACTIVE_PDK_BASIS = res.basis;
     const b = res.basis;
     const meta = document.getElementById("pdkBasisMeta");

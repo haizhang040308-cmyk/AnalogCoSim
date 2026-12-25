@@ -414,7 +414,7 @@ class AutoSyncWatcher:
             self.status["signoff_cells"] = scan.get("signoff_cells") or []
 
             srv_id = str(srv.get("id", "ssh"))
-            pdk_id = self.store.get_active_pdk().get("pdk_id", "sky130_1p5m_open")
+            pdk_id = self.store.get_active_pdk().get("pdk_id", "130nm")
             OA_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
             # Identify stale or uncached layouts (skip giant top_fp; prioritize active blocks before inductors)

@@ -1,10 +1,10 @@
 {
-  "pdk_id": "cmos180_analog_template",
-  "display_name": "TSMC/GenericFoundry 180nm 精密模拟 (1P6M 模板)",
-  "foundry": "180nm Analog Class",
+  "pdk_id": "180nm",
+  "display_name": "180nm",
+  "foundry": "180nm",
   "node_nm": 180,
   "transistor_arch": "Planar_Bulk",
-  "metal_option": "1P6M_MIM",
+  "metal_option": "M6_M5",
   "verified_on_silicon_pdk": false,
   "grid": {
     "mfg_grid_um": 0.005,
@@ -59,7 +59,7 @@
       "rms_b": 0.1,
       "w_min": 0.23,
       "w_max": 12.0,
-      "rule": "180_M1_EM"
+      "rule": "P180_M1_EM"
     },
     "M4": {
       "j_dc": 1.2,
@@ -67,7 +67,7 @@
       "rms_b": 0.2,
       "w_min": 0.28,
       "w_max": 12.0,
-      "rule": "180_M4_EM"
+      "rule": "P180_M4_EM"
     },
     "M5": {
       "j_dc": 1.2,
@@ -75,7 +75,7 @@
       "rms_b": 0.2,
       "w_min": 0.28,
       "w_max": 12.0,
-      "rule": "180_M5_EM"
+      "rule": "P180_M5_EM"
     },
     "M6": {
       "j_dc": 3.5,
@@ -83,15 +83,16 @@
       "rms_b": 1.5,
       "w_min": 0.44,
       "w_max": 20.0,
-      "rule": "180_M6_EM"
+      "rule": "P180_M6_EM"
     }
   },
   "eda_paths": {
-    "emx_proc": "",
-    "calibre_drc": "",
-    "layer_map": ""
+    "drc_deck": "<PDK_ROOT>/DRC/pdk_180nm.drc",
+    "ant_deck": "<PDK_ROOT>/DRC/pdk_180nm.ant",
+    "lvs_deck": "<PDK_ROOT>/LVS/pdk_180nm.lvs",
+    "starrc_nxtgrd": "<PDK_ROOT>/PEX/pdk_180nm_rcmax.nxtgrd"
   },
-  "notes": "180nm 精密模拟/混合信号模板，侧重共质心匹配、保护环与热对称。",
+  "notes": "180nm 模板（侧重共质心匹配、保护环与热对称）。",
   "layer_palette": [
     {
       "name": "DNW",
@@ -333,9 +334,9 @@
     "36:0": "METAL6"
   },
   "signoff_decks": {
-    "drc_deck": "<PDK_ROOT>/Calibre/DRC/cmos180.drc",
-    "ant_deck": "<PDK_ROOT>/Calibre/DRC/cmos180.ant",
-    "lvs_deck": "<PDK_ROOT>/Calibre/LVS/cmos180.lvs",
+    "drc_deck": "<PDK_ROOT>/Calibre/DRC/pdk_180nm.drc",
+    "ant_deck": "<PDK_ROOT>/Calibre/DRC/pdk_180nm.ant",
+    "lvs_deck": "<PDK_ROOT>/Calibre/LVS/pdk_180nm.lvs",
     "starrc_nxtgrd": "<PDK_ROOT>/StarRC/TYPICAL.nxtgrd",
     "pex_corner": "TYPICAL"
   }

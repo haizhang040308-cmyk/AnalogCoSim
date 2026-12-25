@@ -301,7 +301,7 @@ if cds.is_file():
             p = pathlib.Path(os.path.expandvars(m.group(2)))
             if not p.is_absolute():
                 p = (wd / p).resolve()
-            if p.is_dir() and any(k in m.group(1).lower() for k in ("sky130","tsmc","gf","umc","hh","pdk","tech","cmos","soi","finfet","sky")):
+            if p.is_dir() and any(k in m.group(1).lower() for k in ("pdk","tech","lib","28nm","45nm","130nm","180nm","12nm","65nm")):
                 roots.append(str(p.parent))
 
 seen_roots = []
@@ -358,14 +358,14 @@ for lm in layermaps:
     pdk_root = str(p.parent.parent)
     family_dir = str(p.parent.parent.parent)
     stem = p.parent.parent.name or p.stem
-    m_nd = re.search(r"(?:sky130|tsmc|gf|umc|hh)?(\\d{{2,3}})(?:nm|sfe|hpc|hkc|hk|soi|cmos|lp|rf)?", stem, re.I)
+    m_nd = re.search(r"(\\d{{2,3}})(?:nm|sfe|hpc|hkc|hk|soi|cmos|lp|rf)?", stem, re.I)
     nd_tok = m_nd.group(1) if m_nd else ""
     def _best(lst):
         # 1. Strict match inside exact same PDK root
         for x in lst:
             if x.startswith(pdk_root):
                 return x
-        # 2. Match inside same foundry-node parent folder (e.g. /home/Libs/SKY130_28HKCP/)
+        # 2. Match inside same foundry-node parent folder (e.g. /home/Libs/pdk_28nm/)
         for x in lst:
             if family_dir != "/" and family_dir != "/home/Libs" and x.startswith(family_dir):
                 return x

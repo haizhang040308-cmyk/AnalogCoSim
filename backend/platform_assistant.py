@@ -147,7 +147,7 @@ KNOWLEDGE_BASE: Dict[str, Dict[str, str]] = {
     "PDK_BASIS_ZERO_SHOT": {
         "title": "进阶 · AI 1-Shot 工艺基底标定与跨电路零样本泛化（M0 → T1–T5 实测验证）",
         "meaning": "AI 先通读工艺库，自主构建 1 个覆盖全部高速原语（LVT N/P MOS、尾流管、低阻/高阻多晶硅电阻与 MOM 电容）的唯一标定母模（M0 CTLE），按双柱 BeyondDRC 落片过 0-DRC/0-ERC/LVS 后抽一次 StarRC RCMAX（-hcell + SKIP_PCELLS 杜绝 MOM 重复计容），通过精确 *|NET 子节点归并 + 独立 1 A 图拓扑 BFS（max_hops=3）+ 两点线性回归（R_via=1.09 Ω + 1.234 Ω/µm）直接反演工艺单位物理基底，再配合 100% Schematic-Only 自动线长估算（auto_span）零样本外推至全新电路。",
-        "impact": "在 28nm HKMG APS conservative 下，3 套横向校验（T1 +4.5% / T2 -3.5% / T3 -4.3%）+ 2 套先锁预测后落片的完全独立盲测（T4 两级 Cherry-Hooper -1.2% BW / +0.1% GD；T5 互补电流复用差分级 +2.2% BW / -1.9% GD），将 5 路理想前仿平均 38.6% 带宽误差压至 3.1%（两套盲测均值 1.7%）、群延时均误 2.1%。",
+        "impact": "在 28nm APS conservative 下，3 套横向校验（T1 +4.5% / T2 -3.5% / T3 -4.3%）+ 2 套先锁预测后落片的完全独立盲测（T4 两级 Cherry-Hooper -1.2% BW / +0.1% GD；T5 互补电流复用差分级 +2.2% BW / -1.9% GD），将 5 路理想前仿平均 38.6% 带宽误差压至 3.1%（两套盲测均值 1.7%）、群延时均误 2.1%。",
         "advice": "点击顶部「⚡ 前仿试算台」切到「🧬 跨电路基底泛化」，可直接粘贴任意母模 .spf 实时反演 V3 拆层基底，并在 Custom 模式下勾选自动算线长（auto_span）一键导出 LPE=0 前仿网表。",
     },
     "INDUCTOR_25D_APPLET": {
@@ -458,7 +458,7 @@ def answer_platform_question(
     if any(k in q_low for k in ("pdk", "工艺", "28nm", "65nm", "180nm", "换工艺", "切换工艺")):
         sections.append(
             "### ⚙️ 如何切换其他晶圆厂 / 工艺节点 PDK\n"
-            "- 点击顶栏 **`⚙️PDK:`** 旁的 **`➕换新`**，可直接选择预置模板（如 Sky130 Open、TSMC 28nm、GF 45nm SOI、CMOS 180nm），或点 **自动扫描服务器 `.layermap / .drc / .lvs / .nxtgrd`** 零代码导入新工艺。\n"
+            "- 点击顶栏 **`⚙️PDK:`** 旁的 **`➕换新`**，可直接选择预置模板（如 130nm、28nm、45nm、180nm），或点 **自动扫描服务器 `.layermap / .drc / .lvs / .nxtgrd`** 零代码导入新工艺。\n"
             "- 切换 PDK 后，EM 电流密度与 T-Coil 线宽计算会自动按新工艺规则重新校验。"
         )
         proposed_actions.append({

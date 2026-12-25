@@ -62,7 +62,7 @@ This document records the core architectural decisions behind `AnalogCoSim` — 
 ## 6. Always-On Safety Fence & Zero Foundry NDA Rules in Open Source
 
 **Decision**:
-- Ship zero proprietary foundry design rules (`pdk_rules_engine.py` reads all numbers strictly from the active PDK JSON; the repository ships only open-source SkyWater SKY130 and generic textbook templates).
+- Ship zero proprietary foundry design rules (`pdk_rules_engine.py` reads all numbers strictly from the active PDK JSON; the repository ships only open-source 130nm and generic textbook templates).
 - Enforce `safety_fence.py` pre-execution red lines blocking bare `ssh`, PDK path reads, credential file reads, and `.cdslck` deletions.
 - Enforce an automated full-tree leak scanner inside `tests/test_public_release.py` so confidential tokens can never slip into a public commit.
 

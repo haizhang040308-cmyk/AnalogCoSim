@@ -299,7 +299,7 @@ def parse_gds_bytes_to_colayout_state(
     pad_y = max(1.0, (y2 - y1) * 0.12)
     die_bb = [round(x1 - pad_x, 3), round(y1 - pad_y, 3), round(x2 + pad_x, 3), round(y2 + pad_y, 3)]
 
-    pdk_id = active_pdk.get("pdk_id", "sky130_1p5m_open")
+    pdk_id = active_pdk.get("pdk_id", "130nm")
     layer_counts: Dict[str, int] = {}
     for s in shapes:
         layer_counts[s["l"]] = layer_counts.get(s["l"], 0) + 1
@@ -512,7 +512,7 @@ def default_signoff_decks(
         "starrc_pin_file": decks.get("starrc_pin_file", "<PDK_ROOT>/StarRC/generic_starrc_generic_rf_metal_stack_V1.20_REV1_0/CCI_flow_for_CUI/CCIStarRC_GENERIC_generic_rf_metal_stack_device_pin_file"),
         "starrc_query_cmd": decks.get("starrc_query_cmd", "<PDK_ROOT>/StarRC/generic_starrc_generic_rf_metal_stack_V1.20_REV1_0/CCI_flow_for_CUI/query_cmd"),
         "pex_corner": decks.get("pex_corner", "RCMAX_ccworst"),
-        "metal_option": active_pdk.get("metal_option", "1P5M (Open SKY130)"),
+        "metal_option": active_pdk.get("metal_option", "130nm"),
     }
 
 
@@ -1099,7 +1099,7 @@ def synthesize_cdl_to_schematic_state(
     cdl_text: str,
     cell_name: str,
     lib_name: str = "DEMO_RF_LIB",
-    pdk_id: str = "sky130_1p5m_open",
+    pdk_id: str = "130nm",
 ) -> Dict[str, Any]:
     """
     Synthesize a clean, publication-grade Analog Canvas schematic state from a
@@ -1347,7 +1347,7 @@ def load_signoff_cdl_schematic(
     srv: Dict[str, Any],
     cell_name: str,
     lib_name: str = "DEMO_RF_LIB",
-    pdk_id: str = "sky130_1p5m_open",
+    pdk_id: str = "130nm",
     work_dir: str = "",
 ) -> Optional[Dict[str, Any]]:
     """Try reading `<work_dir>/CoLayout_Signoff/<cell_name>/03_lvs/*.cdl` and synthesizing an Analog Canvas schematic."""
@@ -1763,7 +1763,7 @@ if cds.is_file():
             p = pathlib.Path(os.path.expandvars(m.group(2)))
             if not p.is_absolute():
                 p = (wd / p).resolve()
-            if p.is_dir() and any(k in m.group(1).lower() for k in ("sky130", "tsmc", "gf", "umc", "hh", "pdk", "tech", "cmos", "soi", "finfet", "sky")):
+            if p.is_dir() and any(k in m.group(1).lower() for k in ("pdk", "tech", "lib", "28nm", "45nm", "130nm", "180nm", "12nm", "65nm")):
                 if str(p.parent) not in roots:
                     roots.append(str(p.parent))
 
@@ -1776,7 +1776,7 @@ skip_dirs = {{
     "__pycache__", "node_modules", ".ahdlSimDB", "maestro", "test_states",
     "schematic", "schematic_lvs", "symbol", "layout", "extracted",
 }}
-prio_dirs = ("signoff", "calibre", "drc", "lvs", "pex", "starrc", "nxtgrd", "cci", "sky130", "tsmc", "gf", "pdk")
+prio_dirs = ("signoff", "calibre", "drc", "lvs", "pex", "starrc", "nxtgrd", "cci", "pdk")
 
 cands = {{
     "gds_file": [],

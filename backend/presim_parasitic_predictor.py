@@ -37,7 +37,7 @@ from backend.pex_emx_co_inspector import parse_dspf_parasitics
 # Generic textbook BEOL sheet-resistance & unit capacitance heuristics by technology class.
 # Always calibrated automatically once the engineer extracts their first real .spf!
 _NODE_BEOL_MODELS: Dict[str, Dict[str, float]] = {
-    "sky130_1p5m_open": {
+    "130nm": {
         "r_sheet_mid_ohm_sq": 0.095,   # met3-class intermediate routing
         "c_area_ff_um2": 0.042,        # parallel-plate C to substrate/lower plane
         "c_fringe_ff_um": 0.068,       # sidewall fringe to ground per um length
@@ -47,7 +47,7 @@ _NODE_BEOL_MODELS: Dict[str, Dict[str, float]] = {
         "rcmax_c_scale": 1.18,
         "rcmax_r_scale": 1.24,
     },
-    "generic_28nm_hkmg_1p9m": {
+    "28nm": {
         "r_sheet_mid_ohm_sq": 0.24,
         "c_area_ff_um2": 0.055,
         "c_fringe_ff_um": 0.074,
@@ -57,7 +57,7 @@ _NODE_BEOL_MODELS: Dict[str, Dict[str, float]] = {
         "rcmax_c_scale": 1.20,
         "rcmax_r_scale": 1.28,
     },
-    "generic_12nm_finfet_template": {
+    "12nm": {
         "r_sheet_mid_ohm_sq": 0.42,
         "c_area_ff_um2": 0.068,
         "c_fringe_ff_um": 0.088,
@@ -67,17 +67,7 @@ _NODE_BEOL_MODELS: Dict[str, Dict[str, float]] = {
         "rcmax_c_scale": 1.22,
         "rcmax_r_scale": 1.32,
     },
-    "tsmc28hpc_1p9m_template": {
-        "r_sheet_mid_ohm_sq": 0.24,
-        "c_area_ff_um2": 0.055,
-        "c_fringe_ff_um": 0.074,
-        "c_cpl_ref_ff_um": 0.165,
-        "r_gate_sheet_ohm_sq": 18.0,
-        "c_diff_ff_per_um_w": 0.72,
-        "rcmax_c_scale": 1.20,
-        "rcmax_r_scale": 1.28,
-    },
-    "gf45spclo_rfsoi_template": {
+    "45nm": {
         "r_sheet_mid_ohm_sq": 0.16,
         "c_area_ff_um2": 0.036,
         "c_fringe_ff_um": 0.060,
@@ -87,7 +77,7 @@ _NODE_BEOL_MODELS: Dict[str, Dict[str, float]] = {
         "rcmax_c_scale": 1.16,
         "rcmax_r_scale": 1.22,
     },
-    "cmos180_analog_template": {
+    "180nm": {
         "r_sheet_mid_ohm_sq": 0.075,
         "c_area_ff_um2": 0.038,
         "c_fringe_ff_um": 0.062,
@@ -105,19 +95,19 @@ def _get_beol_model(pdk_id: str) -> Dict[str, float]:
     if pid in _NODE_BEOL_MODELS:
         return dict(_NODE_BEOL_MODELS[pid])
     if "12" in pid:
-        return dict(_NODE_BEOL_MODELS["generic_12nm_finfet_template"])
+        return dict(_NODE_BEOL_MODELS["12nm"])
     if "28" in pid:
-        return dict(_NODE_BEOL_MODELS["generic_28nm_hkmg_1p9m"])
+        return dict(_NODE_BEOL_MODELS["28nm"])
     if "45" in pid:
-        return dict(_NODE_BEOL_MODELS["gf45spclo_rfsoi_template"])
+        return dict(_NODE_BEOL_MODELS["45nm"])
     if "180" in pid:
-        return dict(_NODE_BEOL_MODELS["cmos180_analog_template"])
-    return dict(_NODE_BEOL_MODELS["sky130_1p5m_open"])
+        return dict(_NODE_BEOL_MODELS["180nm"])
+    return dict(_NODE_BEOL_MODELS["130nm"])
 
 
 def predict_node_parasitics(
     net_name: str = "MID_P",
-    pdk_id: str = "sky130_1p5m_open",
+    pdk_id: str = "130nm",
     wire_len_um: float = 65.0,
     wire_width_um: float = 1.2,
     neighbor_spacing_um: float = 0.6,
@@ -402,7 +392,7 @@ def _rects_overlap(a: List[float], b: List[float], gap: float) -> bool:
 
 def auto_tighten_floorplan_state(
     state: Dict[str, Any],
-    pdk_id: str = "generic_28nm_hkmg_1p9m",
+    pdk_id: str = "28nm",
     min_gap_um: float = 4.0,
     keep_symmetry: bool = True,
 ) -> Dict[str, Any]:
@@ -530,7 +520,7 @@ def auto_tighten_floorplan_state(
 def synthesize_compact_surrogate_from_spf(
     spf_text: str = "",
     rcc_nodes: Optional[List[Dict[str, Any]]] = None,
-    pdk_id: str = "generic_28nm_hkmg_1p9m",
+    pdk_id: str = "28nm",
     corner: str = "rcmax",
     subckt_name: str = "DUT_CELL",
 ) -> Dict[str, Any]:
@@ -688,8 +678,8 @@ def synthesize_compact_surrogate_from_spf(
 # Stage 4.5: AI 1-Shot PDK Physical Parasitic Basis Calibration & Zero-Shot
 # Cross-Circuit Blind Transfer (Replaces Manual Per-Circuit PEX Back-Extraction)
 # ==============================================================================
-_REFERENCE_28NM_HKMG_BASIS: Dict[str, Any] = {
-    "pdk_id": "generic_28nm_hkmg_1p9m",
+_REFERENCE_28NM_BASIS: Dict[str, Any] = {
+    "pdk_id": "28nm",
     "calibration_source": "M0: CAL_CTLE_28NM (Dual-Column BeyondDRC 0-DRC/0-ERC/LVS-CORRECT, Zero MOM Double-Count RCMAX)",
     "method": "V3 Split Via+Metal (R_via=1.09 Ohm + 1.234 Ohm/um) + Exact *|NET C_ij + Graph-BFS (max_hops=3) + 100% Schematic-Only Auto-Span",
     "nmos_lvt": {
@@ -839,7 +829,7 @@ def _cg_solve_network(edges: List[Tuple[str, str, float]], ref: str, target_pins
 
 def calibrate_pdk_basis_from_spf(
     spf_text: str = "",
-    pdk_id: str = "generic_28nm_hkmg_1p9m",
+    pdk_id: str = "28nm",
     cal_cell: str = "CAL_CTLE_28NM",
     w_nmos_um: float = 36.0,
     w_pmos_um: float = 24.0,
@@ -847,12 +837,12 @@ def calibrate_pdk_basis_from_spf(
     """
     Invert a transferable PDK-level Physical Parasitic Basis from ONE calibration cell `.spf`
     using exact `*|NET` subnode resolution + Graph-BFS (max_hops=3) local-vs-trunk `G*V=I`
-    separation. If `spf_text` is empty, returns the verified generic 28nm HKMG reference basis.
+    separation. If `spf_text` is empty, returns the verified 28nm reference basis.
     """
     raw = (spf_text or "").strip()
-    basis = json.loads(json.dumps(_REFERENCE_28NM_HKMG_BASIS))
-    basis["pdk_id"] = pdk_id or "generic_28nm_hkmg_1p9m"
-    mode = "VERIFIED_28NM_HKMG_REFERENCE"
+    basis = json.loads(json.dumps(_REFERENCE_28NM_BASIS))
+    basis["pdk_id"] = pdk_id or "28nm"
+    mode = "VERIFIED_28NM_REFERENCE"
 
     live_inverted_keys: List[str] = []
     trunk_samples_count = 0
@@ -1219,7 +1209,7 @@ def predict_unseen_circuit_from_basis(
         "",
     ]
 
-    bmarks = _REFERENCE_28NM_HKMG_BASIS["verified_blind_benchmarks"]
+    bmarks = _REFERENCE_28NM_BASIS["verified_blind_benchmarks"]
     bench = bmarks.get(topo)
 
     if topo == "cherry_hooper":

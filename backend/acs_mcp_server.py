@@ -116,7 +116,7 @@ TOOL_SPECS: List[Dict[str, Any]] = [
                 "c_pad_ff": {"type": "number", "default": 30.0},
                 "c_esd_ff": {"type": "number", "default": 50.0},
                 "c_load_ff": {"type": "number", "default": 40.0},
-                "pdk_id": {"type": "string", "default": "sky130_1p5m_open"},
+                "pdk_id": {"type": "string", "default": "130nm"},
             },
         },
     },
@@ -127,7 +127,7 @@ TOOL_SPECS: List[Dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "gds_path": {"type": "string", "description": "Path to local binary .gds file."},
-                "pdk_id": {"type": "string", "default": "sky130_1p5m_open"},
+                "pdk_id": {"type": "string", "default": "130nm"},
             },
             "required": ["gds_path"],
         },
@@ -151,7 +151,7 @@ TOOL_SPECS: List[Dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "net_name": {"type": "string", "default": "MID_P"},
-                "pdk_id": {"type": "string", "default": "sky130_1p5m_open"},
+                "pdk_id": {"type": "string", "default": "130nm"},
                 "wire_len_um": {"type": "number", "default": 65.0},
                 "wire_width_um": {"type": "number", "default": 1.2},
                 "neighbor_spacing_um": {"type": "number", "default": 0.6},
@@ -238,7 +238,7 @@ def execute_mcp_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -> D
         return {"ok": True, **res}
 
     if name == "acs_optimize_gsgsg_tcoil":
-        pdk_id = str(args.get("pdk_id", "sky130_1p5m_open"))
+        pdk_id = str(args.get("pdk_id", "130nm"))
         pdk = load_pdk_profile(pdk_id, PROFILES_DIR)
         res = optimize_gsgsg_tcoil(
             gsgsg_pitch_um=float(args.get("gsgsg_pitch_um", 100.0)),
@@ -258,7 +258,7 @@ def execute_mcp_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -> D
         p = pathlib.Path(gds_path)
         if not p.is_file():
             raise FileNotFoundError(f"GDS file not found: {gds_path}")
-        pdk = load_pdk_profile(str(args.get("pdk_id", "sky130_1p5m_open")), PROFILES_DIR)
+        pdk = load_pdk_profile(str(args.get("pdk_id", "130nm")), PROFILES_DIR)
         st = parse_gds_bytes_to_colayout_state(p.read_bytes(), active_pdk=pdk, source_path=str(p))
         layer_counts: Dict[str, int] = {}
         for sh in st.get("oa_shapes", []):
@@ -279,7 +279,7 @@ def execute_mcp_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -> D
     if name == "acs_predict_presim_parasitics":
         pred = predict_node_parasitics(
             net_name=str(args.get("net_name", "MID_P")),
-            pdk_id=str(args.get("pdk_id", "sky130_1p5m_open")),
+            pdk_id=str(args.get("pdk_id", "130nm")),
             wire_len_um=float(args.get("wire_len_um", 65.0)),
             wire_width_um=float(args.get("wire_width_um", 1.2)),
             neighbor_spacing_um=float(args.get("neighbor_spacing_um", 0.6)),

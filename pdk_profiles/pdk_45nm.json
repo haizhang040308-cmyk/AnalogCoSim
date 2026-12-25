@@ -1,10 +1,10 @@
 {
-  "pdk_id": "gf45spclo_rfsoi_template",
-  "display_name": "GF 45nm SPCLO RF-SOI / SiPh (模板 — 需导入实测 EM/DRC 校核)",
-  "foundry": "GlobalFoundries",
+  "pdk_id": "45nm",
+  "display_name": "45nm",
+  "foundry": "45nm",
   "node_nm": 45,
-  "transistor_arch": "PD-SOI",
-  "metal_option": "1P11M_2OI_LD",
+  "transistor_arch": "Planar_Bulk",
+  "metal_option": "OI_OA",
   "verified_on_silicon_pdk": false,
   "grid": {
     "mfg_grid_um": 0.005,
@@ -62,7 +62,7 @@
       "rms_b": 0.2,
       "w_min": 0.08,
       "w_max": 2.0,
-      "rule": "GF45_M1_EM"
+      "rule": "P45_M1_EM"
     },
     "M2": {
       "j_dc": 2.0,
@@ -70,7 +70,7 @@
       "rms_b": 0.2,
       "w_min": 0.08,
       "w_max": 2.0,
-      "rule": "GF45_M2_EM"
+      "rule": "P45_M2_EM"
     },
     "M3": {
       "j_dc": 2.0,
@@ -78,7 +78,7 @@
       "rms_b": 0.2,
       "w_min": 0.08,
       "w_max": 2.0,
-      "rule": "GF45_M3_EM"
+      "rule": "P45_M3_EM"
     },
     "M4": {
       "j_dc": 2.0,
@@ -86,7 +86,7 @@
       "rms_b": 0.2,
       "w_min": 0.08,
       "w_max": 2.0,
-      "rule": "GF45_M4_EM"
+      "rule": "P45_M4_EM"
     },
     "M5": {
       "j_dc": 2.0,
@@ -94,7 +94,7 @@
       "rms_b": 0.2,
       "w_min": 0.08,
       "w_max": 2.0,
-      "rule": "GF45_M5_EM"
+      "rule": "P45_M5_EM"
     },
     "OB": {
       "j_dc": 5.0,
@@ -102,7 +102,7 @@
       "rms_b": 1.2,
       "w_min": 0.4,
       "w_max": 10.0,
-      "rule": "GF45_OB_EM"
+      "rule": "P45_OB_EM"
     },
     "OA": {
       "j_dc": 10.0,
@@ -110,7 +110,7 @@
       "rms_b": 4.0,
       "w_min": 1.2,
       "w_max": 12.0,
-      "rule": "GF45_OA_EM"
+      "rule": "P45_OA_EM"
     },
     "OI": {
       "j_dc": 12.0,
@@ -118,15 +118,16 @@
       "rms_b": 5.0,
       "w_min": 1.5,
       "w_max": 12.0,
-      "rule": "GF45_OI_EM"
+      "rule": "P45_OI_EM"
     }
   },
   "eda_paths": {
-    "emx_proc": "",
-    "calibre_drc": "",
-    "layer_map": ""
+    "drc_deck": "<PDK_ROOT>/DRC/pdk_45nm.drc",
+    "ant_deck": "<PDK_ROOT>/DRC/pdk_45nm.ant",
+    "lvs_deck": "<PDK_ROOT>/LVS/pdk_45nm.lvs",
+    "starrc_nxtgrd": "<PDK_ROOT>/PEX/pdk_45nm_rcmax.nxtgrd"
   },
-  "notes": "SOI 工艺天然埋氧隔离（无需 Bulk 子 DNW），M1-M5 免开槽上限 2.0 um；使用前请导入您服务器真实 .proc/.drc 校核。",
+  "notes": "45nm 模板（请按实际项目导入实测 EM/DRC 参数）。",
   "layer_palette": [
     {
       "name": "BFMOAT",
@@ -427,9 +428,9 @@
     "40:0": "OI"
   },
   "signoff_decks": {
-    "drc_deck": "<PDK_ROOT>/Calibre/DRC/gf45spclo.drc",
-    "ant_deck": "<PDK_ROOT>/Calibre/DRC/gf45spclo.ant",
-    "lvs_deck": "<PDK_ROOT>/Calibre/LVS/gf45spclo.lvs",
+    "drc_deck": "<PDK_ROOT>/Calibre/DRC/pdk_45nm.drc",
+    "ant_deck": "<PDK_ROOT>/Calibre/DRC/pdk_45nm.ant",
+    "lvs_deck": "<PDK_ROOT>/Calibre/LVS/pdk_45nm.lvs",
     "starrc_nxtgrd": "<PDK_ROOT>/StarRC/TYPICAL.nxtgrd",
     "pex_corner": "TYPICAL"
   }

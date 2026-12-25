@@ -29,17 +29,17 @@
 ## 1. Key White-Box Capabilities
 
 1. **Pre-Sim Parasitic Foresight & Auto-Tighten (`backend/presim_parasitic_predictor.py`)**: Drag wire span, neighbor spacing, and iso-width `(m, nf)` splits before drawing layout to inspect `TYPICAL`/`RCMAX` $R$, dual-strap $R_g$, $C_{\text{gnd}}$, $C_{\text{cpl}}$, `-3 dB` BW impact, and export switchable `pex_surrogate.scs`.
-2. **1-Shot PDK Physical Basis & Zero-Shot Cross-Circuit Generalization (`M0 → T1–T5`)**: Calibrates a split via+metal physical basis (`R_via + r_metal/µm`) from ONE representative cell (`M0`) via exact `*|NET` + exclusive `1 A` Graph-BFS (`max_hops=3`), paired with 100% schematic-only `auto_span` wire estimation — cutting 5-circuit average pre-layout BW error on generic 28nm HKMG from **`38.6% → 3.1%`** (**`1.7%`** mean across 2 pre-locked independent blind tests `T4 -1.2%` & `T5 +2.2%`), and supports live custom `.spf` inversion right in the UI.
+2. **1-Shot PDK Physical Basis & Zero-Shot Cross-Circuit Generalization (`M0 → T1–T5`)**: Calibrates a split via+metal physical basis (`R_via + r_metal/µm`) from ONE representative cell (`M0`) via exact `*|NET` + exclusive `1 A` Graph-BFS (`max_hops=3`), paired with 100% schematic-only `auto_span` wire estimation — cutting 5-circuit average pre-layout BW error on 28nm from **`38.6% → 3.1%`** (**`1.7%`** mean across 2 pre-locked independent blind tests `T4 -1.2%` & `T5 +2.2%`), and supports live custom `.spf` inversion right in the UI.
 3. **Pure-Python GDSII + StarRC `.spf` X-Ray, 3-Track Ablation & 11-Elem Compression**: Zero-Virtuoso GDSII decoding, Dijkstra equivalent $R_{\text{eff}}$, `C_ONLY / R_ONLY / NO_C_<NET>` ablation netlists, and compact switchable RC surrogate export (`127×` APS conservative speedup on 14,892-element `.spf`).
 4. **Embedded 2.5D Inductor Applet + One-Click Canvas Merge**: 4-step layer-by-layer preview (slotted PGS → underpass → `0-nm` multi-via array → octagonal top coil) with one-click merge onto the main floorplan canvas (`Ctrl+Z` undoable) and live pairwise magnetic coupling refresh.
 5. **Engineer-Scoped RBAC, 4-Corner `/dev/shm + nutbin` Fast Signoff & 2-Round Fuse Supervisor**: Per-module scopes (`HTTP 403` enforced), zero-token `SPECTRE_4CORNER_FAST_SIGNOFF` dry-run/remote pipeline (`APS conservative`, `reltol=1e-4`, zero `altergroup`), always-on safety fence, and read-only anti-fake-postsim / Calibre ERC auditing.
 
 ---
 
-## 2. Two 100% Open Reproducible Benchmarks (Zero NDA · SkyWater SKY130)
+## 2. Two 100% Open Reproducible Benchmarks (Zero NDA · 130nm)
 
 ```bash
-python3 examples/case1_sky130_wideband_pex_ablation/run_case1_repro.py
+python3 examples/case1_130nm_wideband_pex_ablation/run_case1_repro.py
 python3 examples/case2_supervisor_fake_postsim_fuse/run_case2_repro.py
 python3 scripts/verify_public_release.py  # Full 19-test suite + MCP + 0-NDA leak gate
 ```

@@ -5,7 +5,7 @@ pdk_rules_engine.py — Generic, PDK-Profile-Driven Multi-Physics Audit Engine f
 Zero hardcoded foundry NDA design rules: every grid, voltage domain, metal stack,
 electromigration (EM), self-heating (SHE), SOA, EMX coupling, and PEX capacitance
 budget check is driven strictly by the active `pdk_profile` JSON (e.g., open-source
-SkyWater SKY130 or user-imported foundry profiles).
+130nm or user-imported foundry profiles).
 """
 import math
 import re

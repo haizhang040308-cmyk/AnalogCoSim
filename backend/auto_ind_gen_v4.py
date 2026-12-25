@@ -145,7 +145,7 @@ def optimize_gsgsg_tcoil(
         raise ValueError(f"damping_zeta out of range [0.50, 1.20]: {damping_zeta}")
 
     ms = (pdk_profile or {}).get("metal_stack", {})
-    pdk_id = str((pdk_profile or {}).get("pdk_id", "sky130_1p5m_open"))
+    pdk_id = str((pdk_profile or {}).get("pdk_id", "130nm"))
     pdk_disp = str((pdk_profile or {}).get("display_name", "Multi-PDK Open/Foundry"))
     top_lyr = str(ms.get("top_coil_layer", "met5"))
     sec_lyr = str(ms.get("second_coil_layer", "met4"))

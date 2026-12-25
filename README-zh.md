@@ -15,7 +15,7 @@
 | **🌐 0 秒在线免安装体验** | [在线前仿寄生试算页](https://haizhang040308-cmyk.github.io/AnalogCoSim/) · [在线完整驾驶舱](https://haizhang040308-cmyk.github.io/AnalogCoSim/demo_snapshot.html) | 点开浏览器直接拖滑块、玩 2.5D 电感并回与 30 秒监理演示 |
 | **💻 30 秒本地完整运行** | Windows 双击 `start_analogcosim.bat`；Linux/macOS 运行 `bash start_acs.sh` | 拖入你自己的 `.spf`/`.gds`、连自己的 SSH EDA 服务器与导入未知 PDK |
 | **📖 保姆级全图文说明书** | 👉 [**点击阅读完整 11 张实机标注图文手册 (`docs/USER_MANUAL_ZH.md`)**](docs/USER_MANUAL_ZH.md) | 陌生用户从安装启动到接自己服务器、接自己 PDK、接 MCP 全程图文教学 |
-| **📰 公众号全套宣传资料** | 👉 [**公众号图文源稿 + 12 张高清图/GIF + 手机精排 PDF (`docs/publicity/`)**](docs/publicity/README.md) | 完整技术推导、28nm HKMG 6 电路实测图与动图存档 |
+| **📰 公众号全套宣传资料** | 👉 [**公众号图文源稿 + 12 张高清图/GIF + 手机精排 PDF (`docs/publicity/`)**](docs/publicity/README.md) | 完整技术推导、28nm 6 电路实测图与动图存档 |
 
 ---
 
@@ -43,12 +43,12 @@
 
 ---
 
-## 3. 两大 100% 公开可复现 Benchmark 案例（零 NDA · SkyWater SKY130）
+## 3. 两大 100% 公开可复现 Benchmark 案例（零 NDA · 130nm）
 
 无需商业 PDK 或 Cadence License，本机 Python 3 在 **< 0.5 秒** 内完整复现：
 
 ```bash
-python3 examples/case1_sky130_wideband_pex_ablation/run_case1_repro.py
+python3 examples/case1_130nm_wideband_pex_ablation/run_case1_repro.py
 python3 examples/case2_supervisor_fake_postsim_fuse/run_case2_repro.py
 ```
 

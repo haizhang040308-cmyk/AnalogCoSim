@@ -1,12 +1,12 @@
 {
-  "active_pdk_id": "sky130_1p5m_open",
+  "active_pdk_id": "130nm",
   "project": {
-    "name": "SkyWater SKY130 Wideband Optical/RF TIA Front-End (Open Reproducible Benchmark)",
-    "pdk": "SkyWater SKY130 Open PDK (1P5M Apache-2.0)",
-    "metal_option": "1P5M_LI1_MET1_5",
-    "oa_library": "SKY130_OPEN_BENCH_LIB",
-    "top_core": "SKY130_WB_TIA_FE",
-    "top_chip": "SKY130_WB_TIA_CHIP",
+    "name": "130nm Wideband Optical/RF TIA Front-End (Open Reproducible Benchmark)",
+    "pdk": "130nm",
+    "metal_option": "MET5_MET4",
+    "oa_library": "OPEN_BENCH_130NM_LIB",
+    "top_core": "WB_TIA_FE_130NM",
+    "top_chip": "WB_TIA_CHIP_130NM",
     "lvs_view": "schematic",
     "floorplan_plan": "Symmetric Differential Left-to-Right + Dual-Corner Peaking Inductors",
     "die_bbox": [
@@ -66,8 +66,8 @@
   ],
   "modules": [
     {
-      "id": "SKY130_TIA_IN",
-      "cell": "SKY130_TIA_IN",
+      "id": "TIA_IN_130NM",
+      "cell": "TIA_IN_130NM",
       "island": "ISO_FE",
       "stage": "L1_TIA",
       "priority": "P0",
@@ -91,7 +91,7 @@
       "devices": [
         {
           "inst": "M1_P/M1_N",
-          "model": "sky130_fd_pr__nfet_01v8",
+          "model": "nfet_130nm_1v8",
           "l_nm": 150
         }
       ],
@@ -99,8 +99,8 @@
       "notes": "Case 1 Open Benchmark Input Stage: MID_P coupling hotspot (18.4 fF) identified by C_ONLY/R_ONLY ablation."
     },
     {
-      "id": "SKY130_OUT_DRV",
-      "cell": "SKY130_OUT_DRV",
+      "id": "OUT_DRV_130NM",
+      "cell": "OUT_DRV_130NM",
       "island": "ISO_BE",
       "stage": "L2_DRV",
       "priority": "P0",
@@ -124,7 +124,7 @@
       "devices": [
         {
           "inst": "M2_P/M2_N",
-          "model": "sky130_fd_pr__nfet_01v8",
+          "model": "nfet_130nm_1v8",
           "l_nm": 150
         }
       ],
@@ -135,7 +135,7 @@
   "inductors": [
     {
       "id": "TC_IN_P",
-      "cell": "SKY130_TCOIL_IN",
+      "cell": "TCOIL_IN_130NM",
       "cx": 90.0,
       "cy": 68.0,
       "w": 36.0,
@@ -147,11 +147,11 @@
       "stack": "met5/met4",
       "dub": true,
       "layout_exists": true,
-      "sfile": "examples/case1_sky130_wideband_pex_ablation/ind_pk_typical.s2p"
+      "sfile": "examples/case1_130nm_wideband_pex_ablation/ind_pk_typical.s2p"
     },
     {
       "id": "TC_IN_N",
-      "cell": "SKY130_TCOIL_IN",
+      "cell": "TCOIL_IN_130NM",
       "cx": 90.0,
       "cy": -68.0,
       "w": 36.0,
@@ -163,11 +163,11 @@
       "stack": "met5/met4",
       "dub": true,
       "layout_exists": true,
-      "sfile": "examples/case1_sky130_wideband_pex_ablation/ind_pk_rcmax.s2p"
+      "sfile": "examples/case1_130nm_wideband_pex_ablation/ind_pk_rcmax.s2p"
     },
     {
       "id": "TC_OUT_P",
-      "cell": "SKY130_TCOIL_OUT",
+      "cell": "TCOIL_OUT_130NM",
       "cx": 390.0,
       "cy": 68.0,
       "w": 34.0,
@@ -183,7 +183,7 @@
     },
     {
       "id": "TC_OUT_N",
-      "cell": "SKY130_TCOIL_OUT",
+      "cell": "TCOIL_OUT_130NM",
       "cx": 390.0,
       "cy": -68.0,
       "w": 34.0,
@@ -202,7 +202,7 @@
     {
       "net": "MID_P / MID_N",
       "priority": "P0",
-      "stage_link": "SKY130_TIA_IN -> SKY130_OUT_DRV",
+      "stage_link": "TIA_IN_130NM -> OUT_DRV_130NM",
       "c_pre_ff": 22.0,
       "c_budget_ff": 32.0,
       "c_pex_est_ff": 44.6,
@@ -224,14 +224,14 @@
       ],
       "overlap_um2": 0.48,
       "schematic_pins": [
-        "SKY130_TIA_IN.OUT_P",
-        "SKY130_OUT_DRV.IN_P"
+        "TIA_IN_130NM.OUT_P",
+        "OUT_DRV_130NM.IN_P"
       ]
     },
     {
       "net": "OUT_P / OUT_N",
       "priority": "P1",
-      "stage_link": "SKY130_OUT_DRV -> GSGSG_PAD",
+      "stage_link": "OUT_DRV_130NM -> GSGSG_PAD",
       "c_pre_ff": 26.0,
       "c_budget_ff": 36.0,
       "c_pex_est_ff": 31.2,
@@ -253,7 +253,7 @@
       ],
       "overlap_um2": 0.0,
       "schematic_pins": [
-        "SKY130_OUT_DRV.OUT_P",
+        "OUT_DRV_130NM.OUT_P",
         "PAD_OUT_P"
       ]
     }
@@ -280,8 +280,8 @@
       "pair_net": "MID_N",
       "priority": "P0",
       "module_ids": [
-        "SKY130_TIA_IN",
-        "SKY130_OUT_DRV"
+        "TIA_IN_130NM",
+        "OUT_DRV_130NM"
       ],
       "c_gnd_ff": 21.0,
       "c_cpl_ff": 23.6,
@@ -308,14 +308,14 @@
       ],
       "plain_summary": "Case 1 Real Ablation Hotspot: MID_P coupling C_cpl=23.6 fF (18.4 fF to AGGR_BIAS_BUS) drives BW drop 12.75 -> 7.75 GHz.",
       "impact_text": "C_ONLY=8.0 GHz vs R_ONLY=12.25 GHz -> Proves coupling cap (not wire R) is the true bottleneck!",
-      "ai_fix_prompt": "Authorize ROUTE_ONLY on SKY130_TIA_IN: reroute AGGR_BIAS_BUS away from MID_P with >=3x spacing to restore BW to 10.5 GHz."
+      "ai_fix_prompt": "Authorize ROUTE_ONLY on TIA_IN_130NM: reroute AGGR_BIAS_BUS away from MID_P with >=3x spacing to restore BW to 10.5 GHz."
     },
     {
       "net": "OUT_P",
       "pair_net": "OUT_N",
       "priority": "P1",
       "module_ids": [
-        "SKY130_OUT_DRV"
+        "OUT_DRV_130NM"
       ],
       "c_gnd_ff": 22.8,
       "c_cpl_ff": 8.4,
@@ -387,15 +387,15 @@
     {
       "timestamp": "OpenBenchmark",
       "author": "D_SUPERVISOR",
-      "target": "SKY130_WB_TIA_FE",
+      "target": "WB_TIA_FE_130NM",
       "severity": "WARN",
-      "message": "Loaded open SKY130 Case 1 & Case 2 benchmark (Pre-Ideal 12.75 GHz -> Post-RC 7.75 GHz -> Post-Fix 10.5 GHz). Click tab 1 Supervisor -> 30s Demo to replay the 2-round fuse!"
+      "message": "Loaded open 130nm Case 1 & Case 2 benchmark (Pre-Ideal 12.75 GHz -> Post-RC 7.75 GHz -> Post-Fix 10.5 GHz). Click tab 1 Supervisor -> 30s Demo to replay the 2-round fuse!"
     }
   ],
   "agent_proposals": [
     {
       "id": "PROP_OPEN_001",
-      "module_id": "SKY130_TIA_IN",
+      "module_id": "TIA_IN_130NM",
       "title": "[Case 1 Fix Proposal] Reroute AGGR_BIAS_BUS to eliminate 18.4 fF MID_P coupling",
       "status": "PENDING_REVIEW",
       "created_at": "OpenBenchmark",
@@ -431,7 +431,7 @@
           "label": "Relocated AGGR_BIAS_BUS (+24um clearance)"
         }
       ],
-      "skill_preview": "coLayBuildPdkGsgsgTCoil(\"SKY130_OPEN_BENCH_LIB\" \"SKY130_TCOIL_IN\" 100.0 50.0 56.0 32.0 1.60 220.0 220.0 0.45 ...)"
+      "skill_preview": "coLayBuildPdkGsgsgTCoil(\"OPEN_BENCH_130NM_LIB\" \"TCOIL_IN_130NM\" 100.0 50.0 56.0 32.0 1.60 220.0 220.0 0.45 ...)"
     }
   ],
   "agent_tasks": []

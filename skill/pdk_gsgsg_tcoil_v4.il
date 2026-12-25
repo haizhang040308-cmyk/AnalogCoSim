@@ -1,7 +1,7 @@
 ; ==============================================================================
 ; pdk_gsgsg_tcoil_v4.il — PDK-Agnostic GSGSG-Aware T-Coil SKILL Generator (v4.1)
 ; ==============================================================================
-; Works on ANY foundry / node PDK (Multi-PDK, GF 45nm SOI, Generic 28nm, 180nm,
+; Works on ANY foundry / node PDK (Multi-PDK, 45nm, 28nm, 180nm,
 ; or custom imported PDK) by accepting a PDK DPL (`pdkCfg`):
 ;   list(nil 'top "met5" 'sec "met4" 'und "E2"
 ;            'vTop "via4" 'vSec "via3" 'vCut 0.414 'vSp 0.600

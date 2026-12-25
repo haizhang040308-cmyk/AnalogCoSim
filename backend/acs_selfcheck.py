@@ -144,8 +144,8 @@ def run_zero_pdk_selfcheck() -> Dict[str, Any]:
     # Stage 2: Open PDK profiles
     profs = list_pdk_profiles(PROFILES_DIR)
     pids = [p["pdk_id"] for p in profs]
-    sky_ok = "sky130_1p5m_open" in pids
-    sky_pdk = load_pdk_profile("sky130_1p5m_open", PROFILES_DIR) if sky_ok else {}
+    sky_ok = "130nm" in pids
+    sky_pdk = load_pdk_profile("130nm", PROFILES_DIR) if sky_ok else {}
     s2_ok = sky_ok and len(pids) >= 3 and len(sky_pdk.get("gds_layer_map", {})) >= 10
     stages.append({
         "id": "2_open_pdk_profiles",
@@ -157,10 +157,10 @@ def run_zero_pdk_selfcheck() -> Dict[str, Any]:
     gds_bytes = encode_simple_gds(
         "ACS_GOLDEN_RC",
         rects=[
-            (65, 20, 0.0, 0.0, 12.0, 6.0),   # sky130 diff
-            (66, 20, 4.0, -0.5, 4.2, 6.5),   # sky130 poly
-            (68, 20, 0.5, 1.0, 11.5, 2.2),   # sky130 met1
-            (72, 20, 0.0, 0.0, 12.0, 6.0),   # sky130 met5
+            (65, 20, 0.0, 0.0, 12.0, 6.0),   # 130nm diff
+            (66, 20, 4.0, -0.5, 4.2, 6.5),   # 130nm poly
+            (68, 20, 0.5, 1.0, 11.5, 2.2),   # 130nm met1
+            (72, 20, 0.0, 0.0, 12.0, 6.0),   # 130nm met5
         ],
         labels=[(68, 20, 1.0, 1.6, "IN_P"), (72, 20, 10.0, 3.0, "OUT_P")],
     )
@@ -281,7 +281,7 @@ def run_zero_pdk_selfcheck() -> Dict[str, Any]:
     })
 
     # Stage 7: Layout-Aware Pre-Sim Parasitic Perception + Surrogate Netlist + SPF Calibration
-    pre_p = predict_node_parasitics(net_name="SIG_OUT", pdk_id="sky130_1p5m_open", wire_len_um=50.0, neighbor_spacing_um=0.5, overlap_len_um=25.0)
+    pre_p = predict_node_parasitics(net_name="SIG_OUT", pdk_id="130nm", wire_len_um=50.0, neighbor_spacing_um=0.5, overlap_len_um=25.0)
     sur_scs = generate_pex_surrogate_netlist([pre_p], corner="rcmax")
     cal_r = calibrate_predictor_from_spf(pre_p, golden_spf, corner="rcmax")
     s7_ok = (

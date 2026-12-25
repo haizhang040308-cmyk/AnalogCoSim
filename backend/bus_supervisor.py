@@ -359,7 +359,7 @@ class ProjectBusClient:
             self.ensure_role_contracts()
 
         proj = (project_state or {}).get("project") or {}
-        top_core = proj.get("top_core", "SKY130_WB_TIA_TOP")
+        top_core = proj.get("top_core", "WB_TIA_TOP_130NM")
         oa_lib = proj.get("oa_library", "<WORK_DIR>/DEMO_RF_LIB")
 
         skeletons = {
@@ -1432,7 +1432,7 @@ def build_three_part_briefing(
 
     lines = [
         "【模拟芯片设计联合AI仿真平台 · 第三方监理审计简报】",
-        f"工程：{proj.get('top_core', 'SKY130_WB_TIA_TOP')} | 总体状态：{overall}",
+        f"工程：{proj.get('top_core', 'WB_TIA_TOP_130NM')} | 总体状态：{overall}",
         "",
         "一、各板块门禁与硬指标快照",
     ]

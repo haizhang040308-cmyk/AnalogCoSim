@@ -1,11 +1,10 @@
 ##################################################
 #   CORRECT     #
 ##################################################
-LAYOUT NAME:         SKY130_WB_TIA_FE
-SOURCE NAME:         SKY130_WB_TIA_FE
+LAYOUT NAME:         WB_TIA_FE_130NM
+SOURCE NAME:         WB_TIA_FE_130NM
 Ports:               6      6
 Nets:                18     18
 Instances:           28     28
-TOTAL ERC Results:   3
-RULECHECK SOFT_CONNECT_PWELL ... TOTAL Result Count = 1
+TOTAL ERC Results:   2
 RULECHECK EGATE_DUMMY_TIED ... TOTAL Result Count = 2

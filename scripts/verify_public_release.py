@@ -41,7 +41,7 @@ def main():
     print("[PASS] backend/ bytecode compilation clean")
 
     run_step("6-Stage 0-PDK Golden Self-Check", [sys.executable, "backend/acs_selfcheck.py"])
-    run_step("Case 1 Open Repro (Sky130 PEX Ablation)", [sys.executable, "examples/case1_sky130_wideband_pex_ablation/run_case1_repro.py"])
+    run_step("Case 1 Open Repro (130nm PEX Ablation)", [sys.executable, "examples/case1_130nm_wideband_pex_ablation/run_case1_repro.py"])
     run_step("Case 2 Open Repro (Supervisor 2-Round Fuse + T-Coil)", [sys.executable, "examples/case2_supervisor_fake_postsim_fuse/run_case2_repro.py"])
     run_step("Refresh Standalone Interactive Demo Snapshot", [
         sys.executable, "backend/export_standalone_html.py",
