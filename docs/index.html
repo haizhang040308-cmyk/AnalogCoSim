@@ -117,7 +117,7 @@
   <header class="topbar">
     <div class="brand">
       <span>AnalogCoSim</span>
-      <span class="pill">Engineer-First · Pure Python Stdlib · 9 MCP Tools</span>
+      <span class="pill">V2.0 · 3-Path PDK DB &amp; Test-Key · Pure Python Stdlib · 12 MCP Tools</span>
     </div>
     <div class="nav-actions">
       <a class="btn btn-accent" href="#presim-lab">
@@ -168,7 +168,7 @@
     <section class="kpi-strip">
       <div class="kpi"><div class="v">38.6% &rarr; 3.1%</div><div class="k"><span class="lang-zh">28nm 1-Shot 基底泛化 5 路均误（2 套独立盲测均值 1.7%）</span><span class="lang-en">28nm 1-Shot basis 5-circuit BW err (2 blind tests avg 1.7%)</span></div></div>
       <div class="kpi"><div class="v">127&times; Speedup</div><div class="k"><span class="lang-zh">14,892 RC 压缩为 11 颗开关代理 · APS conservative 满精度复现</span><span class="lang-en">14,892 RC compressed to 11 switchable elements under APS conservative</span></div></div>
-      <div class="kpi"><div class="v">7/7 PASS</div><div class="k"><span class="lang-zh">0-PDK 黄金自检仅耗时 36 ms · 纯 Python 零依赖 + 9 MCP Tools</span><span class="lang-en">7-stage zero-PDK self-check in 36 ms · 0 deps + 9 MCP Tools</span></div></div>
+      <div class="kpi"><div class="v">7/7 PASS</div><div class="k"><span class="lang-zh">0-PDK 黄金自检 + 20 项单测 + 12 MCP Tools（纯 Python 零依赖）</span><span class="lang-en">7-stage zero-PDK self-check + 20 tests + 12 MCP Tools (0 deps)</span></div></div>
       <div class="kpi"><div class="v">0 Leaks</div><div class="k"><span class="lang-zh">常开安全红线（裸 SSH / PDK / .cdslck）+ 全仓零泄露门禁</span><span class="lang-en">Always-on safety fence (SSH / PDK / .cdslck) + 0-leak gate</span></div></div>
     </section>
 
@@ -244,6 +244,33 @@
             </div>
             <pre id="scsBox" style="margin-top:6px;"></pre>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="v2-pdk-db">
+      <h2>
+        <span class="lang-zh">🏗️ V2.0 升级：三路自适应 PDK 寄生建库 + 6 合 1 正交 Test-Key + 三档几何解耦</span>
+        <span class="lang-en">🏗️ V2.0 Upgrade: 3-Path Adaptive PDK Parasitic DB, 6-in-1 Orthogonal Test-Key &amp; 3-Mode Decoupled Prediction</span>
+      </h2>
+      <div class="grid2" style="margin-bottom:18px;">
+        <div class="card">
+          <span class="badge b-green">STAGE A–C · DIRECT / HYBRID / 6-IN-1 TEST-KEY + VERIFY GATE</span>
+          <h3><span class="lang-zh">三路自适应建库：彻底解耦纯工艺参数（&Phi;<sub>PDK</sub>）与随机布线（G<sub>Layout</sub>）</span><span class="lang-en">Three-Path PDK Intake: Cleanly Decouple Process Basis (&Phi;<sub>PDK</sub>) from Circuit Routing</span></h3>
+          <ul style="padding-left:18px;font-size:0.88rem;color:var(--ink);margin:8px 0;">
+            <li><strong>4 维自动分流</strong>：<span class="lang-zh">按加密检测、格式（<code>ITF/ICT/RC</code>）、6 域覆盖率与规则可解释性自动路由至 <code>DIRECT_PARSE</code> / <code>HYBRID_CALIBRATION</code> / <code>TESTKEY_PEX</code>。</span><span class="lang-en">Auto-routes via encryption, format, 6-domain coverage &amp; parse confidence into Direct, Hybrid, or Test-Key PEX.</span></li>
+            <li><strong>6 合 1 正交标定版图</strong>：<span class="lang-zh">一块版图集成多 <code>W/nf</code> MOS、2 长 &times; 2 宽金属线、3 间距侧耦合、跨层交叠、2 数量通孔链与无源阵列，一键生成二进制 <code>.gds</code> + <code>.spice</code> + <code>Calibre xRC / StarRC</code> 命令卡，单次 PEX 零布线污染。</span><span class="lang-en">One layout combines 6 orthogonal test structures (binary <code>.gds</code> + LVS <code>.spice</code> + Calibre xRC / StarRC decks) for 1-shot contamination-free extraction.</span></li>
+            <li><strong>强制精度门禁</strong>：<span class="lang-zh">入库前自动回代参考 <code>.spf</code> 验算 <code>C/R MAPE</code>（<code>PASS &le;10%</code> / <code>WARN</code> / <code>&gt;20%</code> 触发降级重标）。</span><span class="lang-en">Mandatory pre-deployment accuracy gate (<code>PASS &le;10%</code> / <code>WARN</code> / <code>DOWNGRADE_REQUIRED</code>).</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <span class="badge b-blue">STAGE D · ARBITRARY SPICE NETLIST · FLOORPLAN · LAYOUT GEOMETRY</span>
+          <h3><span class="lang-zh">支持任意新电路拓扑与任意工艺：诚实三档预测模式</span><span class="lang-en">Supports Arbitrary Circuits &amp; Any Node: 3 Honest Prediction Modes</span></h3>
+          <ul style="padding-left:18px;font-size:0.88rem;color:var(--ink);margin:8px 0;">
+            <li><strong>模式 1 · 任意 SPICE/Spectre 原理图网表</strong>：<span class="lang-zh">不再局限固定模板，解析任意子电路输出「确定性器件局部下界 + <code>[紧凑 .. 宽松]</code> 布线包络」及可开关 <code>.scs</code>。</span><span class="lang-en">Parses any subcircuit to output deterministic device-local floor + <code>[compact .. loose]</code> routing envelope.</span></li>
+            <li><strong>模式 2 · 画布 Floorplan 虚拟预布线</strong>：<span class="lang-zh">按画布模块坐标跑 HPWL 预布线 &times; 统一工艺数据库，拖动即看物理寄生。</span><span class="lang-en">Canvas module bboxes + HPWL pre-route &times; Unified DB for live interactive floorplan foresight.</span></li>
+            <li><strong>模式 3 · 实际版图几何秒级复算</strong>：<span class="lang-zh">金属段/间距/跨层重叠/过孔 &times; 统一工艺库毫秒级逐网复算；同时兼容任意电路 <code>Calibre xRC / StarRC</code> <code>.spf</code> 反演（修复 0 参数缺陷并亮灯提示布线混叠）。</span><span class="lang-en">Explicit layout segments/spacings/overlaps/vias &times; Unified DB; generic Calibre xRC / StarRC inverter with routing-contamination alerts.</span></li>
+          </ul>
         </div>
       </div>
     </section>
@@ -330,7 +357,7 @@ python3 backend/acs_server.py --host 127.0.0.1 --port 8765
 python3 scripts/verify_public_release.py</code></pre>
         </div>
         <div class="card">
-          <span class="badge b-blue">OPEN PROTOCOL · 9 MCP TOOLS</span>
+          <span class="badge b-blue">OPEN PROTOCOL · 12 MCP TOOLS</span>
           <h3><span class="lang-zh">2. 接入 Antigravity / Claude Code / Cursor / DSH</span><span class="lang-en">2. Plug Into Any MCP Harness</span></h3>
           <pre><code>{
   "mcpServers": {

@@ -162,6 +162,12 @@ KNOWLEDGE_BASE: Dict[str, Dict[str, str]] = {
         "impact": "在不放松 reltol=1e-4 / APS conservative 任何一丝精度的前提下，大幅压缩多角后仿与磁盘 I/O 等待时间。",
         "advice": "在「🔌 连接服务器」页保持勾选「🛡️ 安全干跑预览 (Dry-Run)」点击按钮 ④ 即可先审查完整脚本，确认无误再取消勾选实跑。",
     },
+    "PDK_V2_THREE_PATH_TESTKEY": {
+        "title": "V2.0 三路自适应 PDK 寄生建库 + 6 合 1 正交 Test-Key + 三档几何解耦预测",
+        "meaning": "针对旧版 1-Shot 绑定固定网名及普通功能电路 .spf 混入随机布线耦合的问题，V2.0 先按「是否加密 / 文件格式 / 6 域覆盖率 / 可解释性」将 PDK 自动分流为：① 完全可读直读解析、② 部分可读混合标定、③ 加密/不可读走 6 合 1 正交 Test-Key（多 W/nf MOS、两长两宽金属线、3 间距侧耦合、跨层交叠、两数量通孔链、无源阵列，1 次 Calibre xRC 或 StarRC PEX 解耦纯工艺基底），过强制精度验证门禁后汇入统一工艺寄生数据库。",
+        "impact": "彻底把纯工艺物理参数（Φ_PDK）与具体电路布线几何（G_Layout）解耦，修复任意电路 .spf 反演 0 参数问题，并按设计阶段诚实提供三档预测：模式 1 任意 SPICE 原理图下界+布线包络、模式 2 画布 Floorplan 预布线、模式 3 实际版图几何秒级复算。",
+        "advice": "打开顶部「⚡ 前仿试算台」切到「🏗️ V2.0 三路 PDK 建库 & 6合1 Test-Key & 三档预测」，即可体验 3 路扫描、一键导出/查看 Test-Key GDS、反演入库、精度门禁验收与任意 SPICE 网表预测。",
+    },
 }
 
 
@@ -201,6 +207,7 @@ def _match_knowledge_hits(question: str, ui_context: Dict[str, Any]) -> List[Dic
         (["基底", "标定", "母模", "零样本", "泛化", "跨电路", "古法", "LPE=0", "BFS", "CTLE", "TIA", "CASCODE", "T4", "T5", "盲测", "CHERRY", "AUTO_SPAN", "自动线长"], "PDK_BASIS_ZERO_SHOT"),
         (["2.5D", "电感", "并回", "主画布", "开槽", "PGS", "峰化", "T-COIL", "TCOIL", "八角"], "INDUCTOR_25D_APPLET"),
         (["DEV/SHM", "SHM", "NUTBIN", "AHDLLIBDIR", "ALTERGROUP", "4工艺角", "四工艺角", "并发加速", "多角加速"], "FAST_4CORNER_SIGNOFF"),
+        (["三路", "TEST-KEY", "TESTKEY", "测试结构", "正交", "ITF", "ICT", "加密", "混合标定", "精度验证", "布线混叠", "0个参数", "0 参数", "任意网表", "CALIBRE XRC", "XRC"], "PDK_V2_THREE_PATH_TESTKEY"),
     ]
     if not hits:
         for kws, code in keyword_map:

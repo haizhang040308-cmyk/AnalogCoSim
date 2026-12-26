@@ -1681,20 +1681,21 @@
 
 <!-- Interactive Pre-Sim Parasitic & Iso-Width (m, nf) Lab Modal (Stage 1: Zero-Extraction Foresight!) -->
 <div class="modal-bg" id="presimModal" onclick="if(event.target===this) closePresimLabModal()">
-  <div class="modal-box" style="width:min(880px,95vw);">
+  <div class="modal-box" style="width:min(960px,96vw);max-height:92vh;overflow-y:auto;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
       <div>
-        <div style="font-weight:800;font-size:15px;color:#fde68a;">⚡ 前仿即见后仿试算台 · 几何折算 &amp; 1-Shot PDK 跨电路基底泛化</div>
-        <div style="font-size:11px;color:#94a3b8;">既支持单节点拖动几何折算 <code>pex_surrogate.scs</code>，也支持用 1 个代表母模标定 PDK 物理基底并零样本迁移到全新高速拓扑</div>
+        <div style="font-weight:800;font-size:15px;color:#fde68a;">⚡ 前仿即见后仿试算台 · V2.0 三路 PDK 建库 &amp; 几何解耦预测</div>
+        <div style="font-size:11px;color:#94a3b8;">支持三路自适应 PDK 建库（直读/混合/6合1正交Test-Key）、强制精度门禁与三档几何解耦预测（任意 SPICE 网表 / 画布预布线 / 版图几何复算）</div>
       </div>
       <div style="display:flex;gap:6px;">
         <button class="btn btn-green" onclick="runAutoTightenAndEstimate()">🧲 联动画布 Auto 收紧</button>
         <button class="btn" onclick="closePresimLabModal()">✕ 关闭 (Esc)</button>
       </div>
     </div>
-    <div style="display:flex;gap:6px;margin-bottom:8px;">
-      <button class="btn" id="psTabBtnSingle" style="border-color:#f59e0b;background:rgba(245,158,11,0.18);color:#fde68a;font-weight:700;" onclick="switchPresimTab('single')">⚡ 阶段 1 · 单节点几何与拆指试算</button>
-      <button class="btn" id="psTabBtnTransfer" style="border-color:#a855f7;color:#e9d5ff;" onclick="switchPresimTab('transfer')">🧬 进阶 · 1-Shot PDK 基底标定 &amp; 跨电路零样本泛化</button>
+    <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+      <button class="btn" id="psTabBtnSingle" style="border-color:#f59e0b;background:rgba(245,158,11,0.18);color:#fde68a;font-weight:700;" onclick="switchPresimTab('single')">⚡ 单节点几何与拆指试算</button>
+      <button class="btn" id="psTabBtnV2Db" style="border-color:#10b981;color:#a7f3d0;font-weight:700;" onclick="switchPresimTab('v2db')">🏗️ V2.0 三路 PDK 建库 &amp; 6合1 Test-Key &amp; 三档预测</button>
+      <button class="btn" id="psTabBtnTransfer" style="border-color:#a855f7;color:#e9d5ff;" onclick="switchPresimTab('transfer')">🧬 1-Shot 基底基准 (含通用 Calibre/StarRC 兼容)</button>
     </div>
     <div id="presimTightenBanner" style="display:none;padding:7px 10px;border-radius:7px;background:rgba(21,128,61,0.22);border:1px solid #22c55e;color:#bbf7d0;font-size:11.5px;margin-bottom:8px;"></div>
     <div id="psTabSingle" style="display:grid;grid-template-columns:1fr 1.15fr;gap:12px;">
@@ -1793,6 +1794,77 @@
         </div>
         <div id="pdkTransferCard" style="background:#0a1222;border:1px solid #263a5e;border-radius:6px;padding:8px 10px;font-size:11px;color:#e2e8f0;line-height:1.55;margin-bottom:8px;"></div>
         <pre id="pdkTransferScs" style="background:#060b16;border:1px solid #253658;border-radius:6px;padding:7px;font-size:10px;color:#d8b4fe;max-height:175px;overflow:auto;margin:0;white-space:pre;"></pre>
+      </div>
+    </div>
+
+    <!-- V2.0 Three-Path PDK Parasitic DB + 6-in-1 Orthogonal Test-Key + Decoupled 3-Mode Predictor -->
+    <div id="psTabV2Db" style="display:none;grid-template-columns:1fr 1.12fr;gap:12px;">
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div class="card" style="margin:0;border-color:rgba(16,185,129,0.45);">
+          <div class="card-title"><span>STEP 1 · 三路自适应 PDK 扫描建库（4 维判别）</span></div>
+          <div style="display:flex;gap:6px;margin-bottom:6px;">
+            <select id="v2ScanPreset" class="mini-sel" style="flex:1;" onchange="onV2PresetChange()">
+              <option value="demo_180nm_itf_hybrid" selected>示例 A · 180nm 明文 ITF（部分可读 → 路径 2 混合标定）</option>
+              <option value="demo_180nm_readable_full">示例 B · 180nm 全可读规则表（6/6 域 → 路径 1 直读解析）</option>
+              <option value="demo_28nm_encrypted_testkey">示例 C · 28nm 加密 .nxtgrd/.xrc（不可读 → 路径 3 Test-Key）</option>
+              <option value="custom_input">自定义 · 扫描本地 PDK 目录或粘贴 ITF/ICT/RC 规则文本</option>
+            </select>
+            <button class="btn btn-green" style="padding:3px 10px;font-size:11px;" onclick="runV2ScanSources()">🔍 扫描路由</button>
+          </div>
+          <div id="v2CustomInputRow" style="display:none;margin-bottom:6px;">
+            <input type="text" id="v2PdkDirInput" placeholder="可选：本地 PDK 目录路径（留空则解析下方粘贴文本）" style="width:100%;margin-bottom:4px;font-size:10.5px;" />
+            <textarea id="v2RuleTextInput" rows="3" placeholder="粘贴 ITF / ICT / 明文 RC 表（支持 CONDUCTOR/DIELECTRIC/VIA/DEVICE_LOCAL）..." style="width:100%;background:#060b16;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:5px;font-size:10px;font-family:var(--mono);"></textarea>
+          </div>
+          <div id="v2ScanResultBox" style="background:#0a1222;border:1px solid #263a5e;border-radius:6px;padding:7px 9px;font-size:10.5px;color:#cbd5e1;line-height:1.5;">点击「🔍 扫描路由」自动判别：是否加密 · 文件格式 · 6 域覆盖率 · 规则可解释性。</div>
+        </div>
+
+        <div class="card" style="margin:0;border-color:rgba(56,189,248,0.45);">
+          <div class="card-title"><span>STEP 2 · 6 合 1 正交 Test-Key 套件 &amp; 双引擎 .spf 反演</span></div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;">
+            <button class="btn" style="border-color:#38bdf8;color:#bae6fd;padding:3px 8px;font-size:10.5px;" onclick="runV2GenerateTestkey(false)">📐 生成 6合1 Test-Key</button>
+            <button class="btn" style="border-color:#22c55e;color:#bbf7d0;padding:3px 8px;font-size:10.5px;" onclick="runV2GenerateTestkey(true)">👁️ 加载 GDS 到主画布</button>
+            <button class="btn" style="border-color:#a855f7;color:#e9d5ff;padding:3px 8px;font-size:10.5px;" onclick="downloadV2TestkeyGds()">⬇️ 下载 .gds</button>
+          </div>
+          <div id="v2TestkeySummary" style="font-size:10.5px;color:#94a3b8;line-height:1.45;margin-bottom:5px;">包含：多 W/nf MOS 局部 · 2长×2宽金属线 · 3间距侧耦合 · 跨层交叠 · 2数量通孔链 · 无源阵列（1 次 Calibre xRC 或 StarRC PEX 彻底解耦纯工艺参数）。</div>
+          <textarea id="v2InvertSpfInput" rows="2" placeholder="可选：粘贴真实 Calibre xRC / StarRC 提取的 Test-Key 或任意电路 .spf（留空则用自洽 Test-Key 示例演示合并反演）..." style="width:100%;background:#060b16;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:5px;font-size:10px;font-family:var(--mono);"></textarea>
+          <div style="display:flex;gap:6px;margin-top:5px;">
+            <button class="btn btn-purple" style="flex:1;padding:4px 8px;font-size:11px;" onclick="runV2InvertDb()">🔬 反演 / 合并至统一工艺寄生数据库</button>
+          </div>
+          <div id="v2InvertResultBox" style="margin-top:6px;font-size:10.5px;color:#cbd5e1;line-height:1.45;"></div>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div class="card" style="margin:0;border-color:rgba(245,158,11,0.45);">
+          <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
+            <span>STEP 3 · 强制精度验证门禁（入库前验收）</span>
+            <button class="btn" style="border-color:#f59e0b;color:#fde68a;padding:2px 8px;font-size:10.5px;" onclick="runV2VerifyDb()">✅ 运行精度验证</button>
+          </div>
+          <div id="v2VerifyBox" style="background:#0a1222;border:1px solid #263a5e;border-radius:6px;padding:7px 9px;font-size:10.5px;color:#cbd5e1;line-height:1.5;">待验证：对统一工艺数据库执行参考 .spf 回代复核（PASS ≤10% / WARN 10–20% / &gt;20% 自动提示降级重标）。</div>
+        </div>
+
+        <div class="card" style="margin:0;border-color:rgba(168,85,247,0.45);">
+          <div class="card-title"><span>STEP 4 · 三档几何解耦预测（Φ_PDK ⊗ G_Layout）</span></div>
+          <div style="display:flex;gap:6px;margin-bottom:6px;">
+            <select id="v2PredictMode" class="mini-sel" style="flex:1;" onchange="runV2Predict()">
+              <option value="SCHEMATIC_ONLY" selected>模式 1 · 任意 SPICE 原理图网表（局部下界 + 紧凑/宽松包络）</option>
+              <option value="FLOORPLAN_PREROUTE">模式 2 · 当前画布 Floorplan 虚拟预布线 × 统一库</option>
+              <option value="LAYOUT_GEOMETRY_FAST_CALC">模式 3 · 实际版图几何段/间距/过孔秒级复算</option>
+            </select>
+            <button class="btn btn-green" style="padding:3px 9px;font-size:10.5px;" onclick="runV2Predict()">🚀 预测</button>
+            <button class="btn" style="padding:3px 7px;font-size:10.5px;" onclick="copyV2Scs()">📋 .scs</button>
+          </div>
+          <textarea id="v2SpiceInput" rows="4" style="width:100%;background:#060b16;color:#d8b4fe;border:1px solid #334155;border-radius:6px;padding:5px;font-size:10px;font-family:var(--mono);margin-bottom:6px;">* 180nm Current-Reuse OTA Subcircuit
+.subckt DEMO_CR_OTA INP INN OUTP OUTN VBIAS VDD VSS
+MN_INP NET12 INP VTAIL VSS nch w=24u l=0.18u nf=12
+MN_INN NET13 INN VTAIL VSS nch w=24u l=0.18u nf=12
+MP_INP OUTP  INP NET12 VDD pch w=36u l=0.18u nf=18
+MP_INN OUTN  INN NET13 VDD pch w=36u l=0.18u nf=18
+MN_TAIL VTAIL VBIAS VSS VSS nch w=40u l=0.36u nf=16
+.ends DEMO_CR_OTA</textarea>
+          <div id="v2PredictTable" style="background:#0a1222;border:1px solid #263a5e;border-radius:6px;padding:7px 9px;font-size:10.5px;color:#e2e8f0;line-height:1.45;max-height:140px;overflow:auto;margin-bottom:6px;"></div>
+          <pre id="v2PredictScs" style="background:#060b16;border:1px solid #253658;border-radius:6px;padding:6px;font-size:9.8px;color:#86efac;max-height:110px;overflow:auto;margin:0;white-space:pre;"></pre>
+        </div>
       </div>
     </div>
   </div>
@@ -2042,6 +2114,107 @@ function offlineRoute(method, url, body) {
       overall_verified: { mean_ideal_bw_err_pct: 38.6, mean_v1_delta_bw_err_pct: 12.7, mean_v2_zeroshot_bw_err_pct: 3.12, mean_v2_zeroshot_gd_err_pct: 2.08 },
       netlist_scs: `// Offline V3 Split-Via+Auto-Span Zero-Shot Wrapper (${t})\nparameters use_pdk_basis=1\n// Start local acs_server.py for live custom SPF Graph-BFS inversion\n`,
       boundaries: ["适用边界：同工艺、器件族被 M0 覆盖且规范紧凑双柱风格的新模块（工程预期 ±5%–10%）。", "模型披露：4 项次要常数沿用 28nm 通用值，max_hops=3 依赖 StarRC 切分；大芯片串扰与流片仍须全量 StarRC/EMX。"],
+    };
+  }
+  if (path === "/api/pdk/v2/status") {
+    return {
+      ok: true,
+      db: { schema_version: "2.0", meta: { pdk_id: "180nm", node_nm: 180, corner: "TYPICAL", route_taken: "HYBRID_CALIBRATION", coverage_pct: 83.3, covered_domains: ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r"], missing_domains: ["device_local"], frozen_sha256: "offlinev2demo001" } },
+    };
+  }
+  if (path === "/api/pdk/v2/scan_sources") {
+    const preset = String((body && body.preset) || "demo_180nm_itf_hybrid");
+    if (preset === "demo_180nm_readable_full") {
+      return {
+        ok: true, pdk_id: "180nm", corner: "TYPICAL", route: "DIRECT_PARSE",
+        route_label: "路径 1 · 完全可读 -> 直接解析建库（仍建议过精度验证门禁）",
+        next_action: "已完成全 6 域直接解析，可直接进入「精度验证」复核与 AnalogCoSim 预测。",
+        criteria_checks: { encryption_free_count: 2, encrypted_or_binary_count: 0, recognized_formats: ["ITF", "RC_TABLE"], coverage_pct: 100.0, covered_domains: ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r", "device_local"], missing_domains: [], parse_confidence: 1.0 },
+        db: { meta: { pdk_id: "180nm", route_taken: "DIRECT_PARSE", coverage_pct: 100.0, frozen_sha256: "offline_direct_01" } },
+      };
+    }
+    if (preset === "demo_28nm_encrypted_testkey") {
+      return {
+        ok: true, pdk_id: "28nm", corner: "TYPICAL", route: "TESTKEY_PEX",
+        route_label: "路径 3 · 加密/不可直接解析 -> 自动生成 6 合 1 标准版图跑 1 次 Calibre/StarRC",
+        next_action: "点击「生成 6 合 1 正交 Test-Key 套件」，跑 1 次 Calibre xRC 或 StarRC 后导入 .spf 反演。",
+        criteria_checks: { encryption_free_count: 0, encrypted_or_binary_count: 2, recognized_formats: [], coverage_pct: 0.0, covered_domains: [], missing_domains: ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r", "device_local"], parse_confidence: 0.0 },
+        db: { meta: { pdk_id: "28nm", route_taken: "TESTKEY_PEX", coverage_pct: 0.0, frozen_sha256: "offline_enc_03" } },
+      };
+    }
+    return {
+      ok: true, pdk_id: "180nm", corner: "TYPICAL", route: "HYBRID_CALIBRATION",
+      route_label: "路径 2 · 部分可读 -> 混合标定（明文直读 + Test-Key 补齐缺项）",
+      next_action: "已从明文解析 83% 物理域；缺项 [device_local] 建议用 6 合 1 Test-Key 跑 1 次 PEX 补齐。",
+      criteria_checks: { encryption_free_count: 1, encrypted_or_binary_count: 0, recognized_formats: ["ITF"], coverage_pct: 83.3, covered_domains: ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r"], missing_domains: ["device_local"], parse_confidence: 0.96 },
+      db: { meta: { pdk_id: "180nm", route_taken: "HYBRID_CALIBRATION", coverage_pct: 83.3, frozen_sha256: "offline_hyb_02" } },
+    };
+  }
+  if (path === "/api/pdk/v2/generate_testkey") {
+    return {
+      ok: true, pdk_id: (body && body.pdk_id) || "180nm", cell_name: "ACS_PROCESS_CAL_COUPON", rect_count: 110, label_count: 28, gds_size_bytes: 7940,
+      structures: [
+        { block: "1. TK_MOS_LOCAL", extracts: "纯器件局部 Cgd/Cgs/Cds/Cdb/Csb & k_rg/k_rd/k_rs（零绕线污染）" },
+        { block: "2. TK_METAL_LINE", extracts: "两长度×两宽度差分提取 R_sq、C_area、C_fringe" },
+        { block: "3. TK_LAT_COUPLE", extracts: "3 档间距拟合 C_lat(s) = a / s^α + b" },
+        { block: "4. TK_CROSS_OV", extracts: "相邻金属跨层垂直交叠电容 C_ov[Mi][Mj]" },
+        { block: "5. TK_VIA_CHAIN", extracts: "两数量通孔链差分提取单孔电阻 R_via" },
+        { block: "6. TK_PASSIVE_ARRAY", extracts: "电阻条与电容阵列对地及端头寄生" },
+      ],
+      calibre_xrc_cmd: "// Offline Preview: Calibre xRC 1-Shot Test-Key Deck (start local server to export binary .gds)",
+    };
+  }
+  if (path === "/api/pdk/v2/invert_db") {
+    return {
+      ok: true, mode: "ORTHOGONAL_TESTKEY_PEX", routing_contamination_risk: "LOW", parsed_r: 24, parsed_c: 42, updated_count: 27,
+      summary: "离线快照模拟：已按正交 Test-Key 解析 24R + 42C，更新 27 项工艺参数（覆盖 100% 物理域 · 布线混叠风险=LOW）。",
+      db: { meta: { pdk_id: "180nm", route_taken: "HYBRID_CALIBRATION", coverage_pct: 100.0, frozen_sha256: "offline_inv_100" } },
+    };
+  }
+  if (path === "/api/pdk/v2/verify_db") {
+    return {
+      ok: true,
+      verification: {
+        status: "PASS", c_mape_pct: 2.5, r_mape_pct: 2.5, net_count: 2, worst_net: "NET12",
+        verdict: "精度验证通过（C_MAPE=2.5%, R_MAPE=2.5%），允许进入 AnalogCoSim 后仿预测。",
+        details: [
+          { net: "NET12", pred_c_ff: 33.91, gt_c_ff: 34.76, c_err_pct: 2.44, pred_r_ohm: 16.58, gt_r_ohm: 16.17, r_err_pct: 2.54 },
+          { net: "OUTP", pred_c_ff: 26.82, gt_c_ff: 26.15, c_err_pct: 2.56, pred_r_ohm: 9.81, gt_r_ohm: 10.06, r_err_pct: 2.49 },
+        ],
+      },
+    };
+  }
+  if (path === "/api/pdk/v2/predict") {
+    const pm = String((body && body.mode) || "SCHEMATIC_ONLY").toUpperCase();
+    if (pm === "LAYOUT_GEOMETRY_FAST_CALC") {
+      return {
+        ok: true, mode: pm,
+        nets: [
+          { net: "NET12", c_gnd_ff: 12.14, c_cpl_ff: 21.77, c_tot_ff: 33.91, r_eff_ohm: 16.58 },
+          { net: "OUTP", c_gnd_ff: 9.96, c_cpl_ff: 16.86, c_tot_ff: 26.82, r_eff_ohm: 9.81 },
+        ],
+        summary: "模式 3（实际版图几何 × 统一工艺库）：离线预览已完成 2 个网络的毫秒级物理复算。",
+      };
+    }
+    if (pm === "FLOORPLAN_PREROUTE") {
+      return {
+        ok: true, mode: pm,
+        nets: [
+          { net: "MID_P", hpwl_um: 48.0, route_layer: "M2", c_gnd_ff: 5.42, c_cpl_ff: 4.18, c_tot_ff: 9.60, r_eff_ohm: 10.50 },
+          { net: "OUTP", hpwl_um: 36.0, route_layer: "M2", c_gnd_ff: 4.06, c_cpl_ff: 3.14, c_tot_ff: 7.20, r_eff_ohm: 9.00 },
+        ],
+        summary: "模式 2（画布 Floorplan HPWL 预布线 × 统一工艺库）：基于当前画布模块坐标实时估算。",
+      };
+    }
+    return {
+      ok: true, mode: "SCHEMATIC_ONLY", subckt: "DEMO_CR_OTA", device_count: 5,
+      nets: [
+        { net: "NET12", fanout: 2, c_device_local_ff: 24.48, c_envelope_ff: [26.8, 36.4], r_envelope_ohm: [6.2, 22.1], l_span_envelope_um: [12.5, 44.0] },
+        { net: "OUTP", fanout: 1, c_device_local_ff: 14.29, c_envelope_ff: [15.8, 22.6], r_envelope_ohm: [4.9, 17.8], l_span_envelope_um: [8.0, 26.0] },
+      ],
+      surrogate_scs: "// Offline V2.0 Schematic-Only Envelope\nparameters use_pdk_db=1 route_style=0.35\nC_DB_NET12 (NET12_int VSS) capacitor c=use_pdk_db*(26.8+route_style*9.6)f\n",
+      honest_boundary: "纯原理图阶段缺失具体走线几何信息，输出「器件局部下界 + 紧凑/宽松布线包络」；切至模式 2/3 可获高精度单点复算。",
+      summary: "模式 1（任意 SPICE 网表 DEMO_CR_OTA）：已输出器件局部下界与布线包络。",
     };
   }
   if (path === "/api/server/select") return { ok: true, active_server: { id: "local_only", mode: "LOCAL" }, servers_info: offlineRoute("GET", "/api/servers", null) };
@@ -6032,17 +6205,185 @@ function copyPresimScs() {
 }
 
 let ACTIVE_PDK_BASIS = null;
+let ACTIVE_V2_DB = null;
 function switchPresimTab(tab) {
   const sEl = document.getElementById("psTabSingle");
   const tEl = document.getElementById("psTabTransfer");
+  const vEl = document.getElementById("psTabV2Db");
   const bS = document.getElementById("psTabBtnSingle");
   const bT = document.getElementById("psTabBtnTransfer");
+  const bV = document.getElementById("psTabBtnV2Db");
   const isT = tab === "transfer";
-  if (sEl) sEl.style.display = isT ? "none" : "grid";
+  const isV = tab === "v2db";
+  if (sEl) sEl.style.display = (!isT && !isV) ? "grid" : "none";
   if (tEl) tEl.style.display = isT ? "grid" : "none";
-  if (bS) bS.style.background = isT ? "transparent" : "rgba(245,158,11,0.18)";
+  if (vEl) vEl.style.display = isV ? "grid" : "none";
+  if (bS) bS.style.background = (!isT && !isV) ? "rgba(245,158,11,0.18)" : "transparent";
   if (bT) bT.style.background = isT ? "rgba(168,85,247,0.22)" : "transparent";
+  if (bV) bV.style.background = isV ? "rgba(16,185,129,0.22)" : "transparent";
   if (isT && !ACTIVE_PDK_BASIS) runPdkBasisCalibration();
+  if (isV && !ACTIVE_V2_DB) {
+    runV2ScanSources().then(() => runV2Predict());
+  }
+}
+
+function onV2PresetChange() {
+  const v = (document.getElementById("v2ScanPreset") || {}).value || "";
+  const row = document.getElementById("v2CustomInputRow");
+  if (row) row.style.display = v === "custom_input" ? "block" : "none";
+}
+
+async function runV2ScanSources() {
+  try {
+    const preset = (document.getElementById("v2ScanPreset") || {}).value || "demo_180nm_itf_hybrid";
+    const payload = { preset };
+    if (preset === "custom_input") {
+      payload.preset = "";
+      payload.pdk_dir = ((document.getElementById("v2PdkDirInput") || {}).value || "").trim();
+      payload.rule_text = ((document.getElementById("v2RuleTextInput") || {}).value || "").trim();
+      payload.pdk_id = (PDK_INFO && PDK_INFO.active_pdk && PDK_INFO.active_pdk.pdk_id) || "180nm";
+    }
+    const res = await apiPost("/api/pdk/v2/scan_sources", payload);
+    ACTIVE_V2_DB = res.db;
+    const ck = res.criteria_checks || {};
+    const routeCol = res.route === "DIRECT_PARSE" ? "#4ade80" : (res.route === "HYBRID_CALIBRATION" ? "#fbbf24" : "#38bdf8");
+    const doms = ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r", "device_local"];
+    const covSet = new Set(ck.covered_domains || []);
+    const pills = doms.map(d => `<span style="display:inline-block;padding:1px 5px;margin:2px 3px 0 0;border-radius:4px;font-size:9.5px;border:1px solid ${covSet.has(d) ? '#22c55e' : '#64748b'};color:${covSet.has(d) ? '#86efac' : '#94a3b8'};">${covSet.has(d) ? '✓' : '○'} ${d}</span>`).join("");
+    const box = document.getElementById("v2ScanResultBox");
+    if (box) {
+      box.innerHTML = `<div style="font-weight:700;color:${routeCol};margin-bottom:3px;">${escHtml(res.route_label || res.route)}</div>` +
+        `<div>• 可读规则文件 <b>${ck.encryption_free_count || 0}</b> · 加密/二进制 <b>${ck.encrypted_or_binary_count || 0}</b> · 识别格式 <code>${escHtml((ck.recognized_formats || []).join(",") || "NONE")}</code> · 解析置信度 <b>${ck.parse_confidence ?? 0}</b></div>` +
+        `<div style="margin:3px 0;">${pills}</div>` +
+        `<div style="color:#94a3b8;">下一步：${escHtml(res.next_action || "")}</div>`;
+    }
+    return res;
+  } catch (err) {
+    showToast("三路 PDK 扫描失败: " + err.message);
+  }
+}
+
+async function runV2GenerateTestkey(loadToCanvas = false) {
+  try {
+    const pid = (ACTIVE_V2_DB && ACTIVE_V2_DB.meta && ACTIVE_V2_DB.meta.pdk_id) || (PDK_INFO && PDK_INFO.active_pdk && PDK_INFO.active_pdk.pdk_id) || "180nm";
+    const res = await apiPost("/api/pdk/v2/generate_testkey", { pdk_id: pid, load_to_canvas: loadToCanvas });
+    const box = document.getElementById("v2TestkeySummary");
+    if (box) {
+      const rows = (res.structures || []).map(s => `• <b>${escHtml(s.block)}</b>：${escHtml(s.extracts)}`).join("<br/>");
+      box.innerHTML = `<span style="color:#86efac;">✅ 已生成 <code>${escHtml(res.cell_name)}</code>（${res.rect_count} 图形 / ${res.label_count} 标签 / ${res.gds_size_bytes} B 二进制 GDS，含 Calibre xRC &amp; StarRC 命令卡）</span><br/>${rows}`;
+    }
+    if (loadToCanvas && res.loaded_to_canvas) {
+      STATE = await apiGet("/api/state");
+      AUDIT = await apiGet("/api/audit");
+      renderModuleTree();
+      renderAudit();
+      await refreshRcc();
+      resizeCanvas();
+      fitCanvas();
+      closePresimLabModal();
+      showToast(`👁️ 已将 6 合 1 正交 Test-Key GDS (${pid}) 加载至主画布`);
+    } else {
+      showToast(`📐 已生成 6 合 1 正交 Test-Key 套件 (${pid})`);
+    }
+  } catch (err) {
+    showToast("Test-Key 生成失败: " + err.message);
+  }
+}
+
+function downloadV2TestkeyGds() {
+  if (IS_OFFLINE) {
+    showToast("离线快照模式请启动本地 acs_server.py 以下载二进制 .gds");
+    return;
+  }
+  const pid = (ACTIVE_V2_DB && ACTIVE_V2_DB.meta && ACTIVE_V2_DB.meta.pdk_id) || "180nm";
+  window.open(`/api/pdk/v2/testkey.gds?pdk_id=${encodeURIComponent(pid)}`, "_blank");
+}
+
+async function runV2InvertDb() {
+  try {
+    const pid = (ACTIVE_V2_DB && ACTIVE_V2_DB.meta && ACTIVE_V2_DB.meta.pdk_id) || "180nm";
+    const spfTxt = ((document.getElementById("v2InvertSpfInput") || {}).value || "").trim();
+    const res = await apiPost("/api/pdk/v2/invert_db", {
+      pdk_id: pid,
+      spf_text: spfTxt,
+      use_demo_testkey_spf: !spfTxt,
+      merge_with_active: true,
+    });
+    ACTIVE_V2_DB = res.db;
+    const risk = res.routing_contamination_risk || "LOW";
+    const riskCol = risk === "HIGH" ? "#f87171" : "#4ade80";
+    const box = document.getElementById("v2InvertResultBox");
+    if (box) {
+      const warnHtml = risk === "HIGH"
+        ? `<div style="margin-top:4px;padding:5px 7px;border-radius:5px;background:rgba(239,68,68,0.16);border-left:3px solid #ef4444;color:#fecaca;">⚠️ 检出普通功能电路 .spf：已通过通用器件发现成功更新 ${res.updated_count} 项（修复 0 参数缺陷），但存在布线耦合混叠风险，建议改用 6 合 1 Test-Key 重跑 1 次 PEX！</div>`
+        : "";
+      box.innerHTML = `<span style="color:${riskCol};font-weight:700;">✅ ${escHtml(res.summary || "")}</span><br/>🔒 统一数据库签名：<code>SHA256=${escHtml(String((res.db && res.db.meta && res.db.meta.frozen_sha256) || "").slice(0, 14))}</code> · 物理域覆盖 <b>${(res.db && res.db.meta && res.db.meta.coverage_pct) || 0}%</b>${warnHtml}`;
+    }
+    await runV2VerifyDb();
+    await runV2Predict();
+  } catch (err) {
+    showToast("统一工艺库反演失败: " + err.message);
+  }
+}
+
+async function runV2VerifyDb() {
+  try {
+    const res = await apiPost("/api/pdk/v2/verify_db", { db: ACTIVE_V2_DB });
+    if (res.db) ACTIVE_V2_DB = res.db;
+    const v = res.verification || {};
+    const col = v.status === "PASS" ? "#4ade80" : (v.status === "WARN" ? "#fbbf24" : "#f87171");
+    const rows = (v.details || []).map(d =>
+      `<tr><td style="padding:2px 5px;"><code>${escHtml(d.net)}</code></td><td style="padding:2px 5px;">${d.pred_c_ff} vs ${d.gt_c_ff} fF (${d.c_err_pct}%)</td><td style="padding:2px 5px;">${d.pred_r_ohm} vs ${d.gt_r_ohm} Ω (${d.r_err_pct}%)</td></tr>`
+    ).join("");
+    const box = document.getElementById("v2VerifyBox");
+    if (box) {
+      box.innerHTML = `<div style="font-weight:700;color:${col};margin-bottom:4px;">[${escHtml(v.status || "UNVERIFIED")}] ${escHtml(v.verdict || "")}</div>` +
+        (rows ? `<table style="width:100%;border-collapse:collapse;font-size:10px;color:#e2e8f0;"><tr style="color:#94a3b8;text-align:left;"><th>节点</th><th>总电容 预测 vs 参考</th><th>等效阻 预测 vs 参考</th></tr>${rows}</table>` : "");
+    }
+  } catch (err) {
+    showToast("精度验证失败: " + err.message);
+  }
+}
+
+async function runV2Predict() {
+  try {
+    const mode = (document.getElementById("v2PredictMode") || {}).value || "SCHEMATIC_ONLY";
+    const spiceTxt = ((document.getElementById("v2SpiceInput") || {}).value || "").trim();
+    const spEl = document.getElementById("v2SpiceInput");
+    if (spEl) spEl.style.display = mode === "SCHEMATIC_ONLY" ? "block" : "none";
+    const res = await apiPost("/api/pdk/v2/predict", {
+      db: ACTIVE_V2_DB,
+      mode,
+      spice_netlist: spiceTxt,
+    });
+    const tbl = document.getElementById("v2PredictTable");
+    if (tbl) {
+      let html = `<div style="color:#86efac;font-weight:700;margin-bottom:4px;">${escHtml(res.summary || "")}</div>`;
+      if (mode === "SCHEMATIC_ONLY") {
+        const rows = (res.nets || []).map(n =>
+          `<tr><td style="padding:2px 4px;"><code>${escHtml(n.net)}</code></td><td style="padding:2px 4px;">${n.c_device_local_ff} fF</td><td style="padding:2px 4px;color:#fde68a;">[${n.c_envelope_ff[0]} .. ${n.c_envelope_ff[1]}] fF</td><td style="padding:2px 4px;">[${n.r_envelope_ohm[0]} .. ${n.r_envelope_ohm[1]}] Ω</td></tr>`
+        ).join("");
+        html += `<table style="width:100%;border-collapse:collapse;font-size:10px;"><tr style="color:#94a3b8;text-align:left;"><th>节点</th><th>器件局部下界</th><th>总容包络 [紧凑..宽松]</th><th>电阻包络</th></tr>${rows}</table>`;
+        if (res.honest_boundary) html += `<div style="margin-top:4px;font-size:9.8px;color:#93c5fd;">ℹ️ ${escHtml(res.honest_boundary)}</div>`;
+      } else {
+        const rows = (res.nets || []).map(n =>
+          `<tr><td style="padding:2px 4px;"><code>${escHtml(n.net)}</code></td><td style="padding:2px 4px;">${n.c_gnd_ff} fF</td><td style="padding:2px 4px;">${n.c_cpl_ff} fF</td><td style="padding:2px 4px;color:#7dd3fc;font-weight:700;">${n.c_tot_ff} fF</td><td style="padding:2px 4px;color:#fde68a;">${n.r_eff_ohm} Ω</td></tr>`
+        ).join("");
+        html += `<table style="width:100%;border-collapse:collapse;font-size:10px;"><tr style="color:#94a3b8;text-align:left;"><th>节点</th><th>C_gnd</th><th>C_cpl</th><th>C_tot</th><th>R_eff</th></tr>${rows}</table>`;
+      }
+      tbl.innerHTML = html;
+    }
+    const scsEl = document.getElementById("v2PredictScs");
+    if (scsEl) scsEl.textContent = res.surrogate_scs || "// 当前模式为逐网物理复算表；切至模式 1 可直接导出可开关 .scs 包络代理网表。\n";
+  } catch (err) {
+    showToast("三档预测失败: " + err.message);
+  }
+}
+
+function copyV2Scs() {
+  const txt = (document.getElementById("v2PredictScs") || {}).textContent || "";
+  if (navigator.clipboard && txt) navigator.clipboard.writeText(txt);
+  showToast("📋 已复制 V2.0 几何解耦代理网表 (.scs)");
 }
 
 async function runPdkBasisCalibration() {
@@ -6054,9 +6395,12 @@ async function runPdkBasisCalibration() {
     const meta = document.getElementById("pdkBasisMeta");
     const invRep = res.live_inversion_report || {};
     const invTxt = invRep.inverted_count
-      ? `<br/>🔬 <b>实时反演项 (${invRep.inverted_count})</b>：<code>${escHtml((invRep.inverted_params || []).join(", "))}</code>`
+      ? `<br/>🔬 <b>实时反演项 (${invRep.inverted_count})</b>：<code>${escHtml((invRep.inverted_params || []).slice(0, 12).join(", "))}</code>`
       : "";
-    if (meta) meta.innerHTML = `✅ <b>来源</b>：${escHtml(b.calibration_source || "")}<br/>🔒 <b>冻结签名</b>：<code>SHA256=${escHtml(String(res.frozen_sha256 || "").slice(0, 14))}</code> · 模式：<code>${escHtml(res.mode || "")}</code>${invTxt}`;
+    const riskTxt = invRep.routing_contamination_risk === "HIGH"
+      ? `<br/><span style="color:#fca5a5;">⚠️ <b>布线混叠提示</b>：${escHtml(invRep.recommendation || "建议改用 V2.0 6合1 正交 Test-Key 解耦纯工艺基底")}</span>`
+      : "";
+    if (meta) meta.innerHTML = `✅ <b>来源</b>：${escHtml(b.calibration_source || "")}<br/>🔒 <b>冻结签名</b>：<code>SHA256=${escHtml(String(res.frozen_sha256 || "").slice(0, 14))}</code> · 模式：<code>${escHtml(res.mode || "")}</code>${invTxt}${riskTxt}`;
     const grid = document.getElementById("pdkBasisGrid");
     if (grid) {
       const cells = [

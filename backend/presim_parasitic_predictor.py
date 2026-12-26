@@ -32,7 +32,7 @@ import re
 from collections import defaultdict, deque
 from typing import Any, Dict, List, Optional, Tuple
 
-from backend.pex_emx_co_inspector import parse_dspf_parasitics
+from backend.pex_emx_co_inspector import parse_dspf_parasitics, parse_spice_value
 
 # Generic textbook BEOL sheet-resistance & unit capacitance heuristics by technology class.
 # Always calibrated automatically once the engineer extracts their first real .spf!
@@ -907,28 +907,27 @@ def calibrate_pdk_basis_from_spf(
                 m = re.search(r"\*\|\s*S\s*\(\s*(\S+)", s)
                 if m:
                     node2net[m.group(1)] = cur_net
-            elif cur_net and s[0] in ("R", "r") and not s.startswith(("RR_", "R_")):
+            elif cur_net and s[0] in ("R", "r") and not s.upper().startswith(("RR_", "R_TK", "R_LOAD", "R_FB")):
                 toks = s.split()
                 if len(toks) >= 4:
-                    try:
-                        rv = max(float(toks[3]), 1e-6)
+                    rv_p = parse_spice_value(toks[3])
+                    if rv_p is not None and rv_p > 0:
+                        rv = max(rv_p, 1e-6)
                         nr += 1
                         net_res[cur_net].append((toks[1], toks[2], rv))
                         node2net[toks[1]] = cur_net
                         node2net[toks[2]] = cur_net
-                    except ValueError:
-                        pass
         pair_cpl: Dict[Tuple[str, str], float] = defaultdict(float)
         for ln in raw.splitlines():
             s = ln.strip()
-            if s and s[0] in ("C", "c") and not s.startswith(("C_", "CC_")):
+            if s and s[0] in ("C", "c") and not s.upper().startswith(("C_TK", "C_LOAD")):
                 toks = s.split()
                 if len(toks) >= 4:
-                    try:
-                        cv = float(toks[3]) * 1e15
-                        nc += 1
-                    except ValueError:
+                    cv_raw = parse_spice_value(toks[3])
+                    if cv_raw is None or cv_raw <= 0:
                         continue
+                    cv = cv_raw * 1e15
+                    nc += 1
                     n1 = node2net.get(toks[1], toks[1].split(":")[0])
                     n2 = node2net.get(toks[2], toks[2].split(":")[0])
                     if n1 != n2 and "VSS" not in (n1, n2):
@@ -1113,30 +1112,68 @@ def calibrate_pdk_basis_from_spf(
                     basis["wire"]["r_per_um"] = r_m
                     live_inverted_keys.append("wire.r_metal_um")
 
+        # V2.0 Generic & Test-Key Fallback: NEVER silently leave 0 parameters updated on
+        # non-CTLE circuits (e.g. Comparator/OTA) or Calibre xRC .spf without *|P top ports!
+        v2_inv = None
+        routing_contamination_risk = "LOW"
+        if not live_inverted_keys or any(k.upper().startswith("TK_") for k in set(net_res.keys()) | {x for p in pair_cpl for x in p}):
+            from backend.pdk_parasitic_db import invert_unified_db_from_spf
+            v2_inv = invert_unified_db_from_spf(raw, pdk_id=pdk_id or "28nm", default_mos_w_um=w_n)
+            if v2_inv.get("ok") and v2_inv.get("updated_count", 0) > 0:
+                v2_db = v2_inv["db"]
+                nr = max(nr, int(v2_inv.get("parsed_r", 0)))
+                nc = max(nc, int(v2_inv.get("parsed_c", 0)))
+                routing_contamination_risk = str(v2_inv.get("routing_contamination_risk", "HIGH"))
+                mode = str(v2_inv.get("mode", "GENERIC_CIRCUIT_SPF_FALLBACK"))
+                for kind_v2, kind_b in (("nmos", "nmos_lvt"), ("pmos", "pmos_lvt")):
+                    dl = (v2_db.get("device_local") or {}).get(kind_v2) or {}
+                    for k_src, k_dst in (
+                        ("c_gd_ff_um", "c_gd"), ("c_gs_ff_um", "c_gs"), ("c_ds_ff_um", "c_ds"),
+                        ("c_db_ff_um", "c_db"), ("c_sb_ff_um", "c_sb"),
+                        ("k_rg_ohm_um", "k_rg"), ("k_rd_ohm_um", "k_rd"), ("k_rs_ohm_um", "k_rs"),
+                    ):
+                        if f"device_local.{kind_v2}.{k_src}" in (v2_inv.get("updated_keys") or []):
+                            basis[kind_b][k_dst] = dl[k_src]
+                            live_inverted_keys.append(f"{kind_b}.{k_dst}")
+                for k_upd in (v2_inv.get("updated_keys") or []):
+                    if not k_upd.startswith("device_local.") and k_upd not in live_inverted_keys:
+                        live_inverted_keys.append(k_upd)
+                if "VIA1" in (v2_db.get("vias") or {}) and "vias.VIA1.r_via_ohm" in (v2_inv.get("updated_keys") or []):
+                    basis["wire"]["r_via_stack_ohm"] = v2_db["vias"]["VIA1"]["r_via_ohm"]
+                basis["unified_pdk_db"] = v2_db
+                basis["routing_contamination_risk"] = routing_contamination_risk
+
         basis["calibration_source"] = (
             f"Live SPF ({cal_cell}: {nr:,}R + {nc:,}C · {len(live_inverted_keys)} 项实测反演"
             + (f" · {trunk_samples_count} 干线样本拆层)" if trunk_samples_count else ")")
         )
 
-    hash_src = {k: v for k, v in basis.items() if k not in ("frozen_sha256", "verified_blind_benchmarks")}
+    hash_src = {k: v for k, v in basis.items() if k not in ("frozen_sha256", "verified_blind_benchmarks", "unified_pdk_db")}
     sha = hashlib.sha256(json.dumps(hash_src, indent=2, sort_keys=True).encode("utf-8")).hexdigest()
     basis["frozen_sha256"] = sha
+    contam_risk = basis.get("routing_contamination_risk", "LOW")
     return {
         "ok": True,
         "mode": mode,
         "frozen_sha256": sha,
         "basis": basis,
+        "routing_contamination_risk": contam_risk,
         "live_inversion_report": {
             "inverted_params": live_inverted_keys,
             "inverted_count": len(live_inverted_keys),
             "trunk_samples": trunk_samples_count,
             "parsed_r": nr,
             "parsed_c": nc,
+            "routing_contamination_risk": contam_risk,
+            "recommendation": (
+                "检出普通功能电路 .spf 存在布线耦合混叠风险，建议切至「🏗️ V2.0 三路建库 & 6合1 Test-Key」解耦纯工艺参数。"
+                if contam_risk == "HIGH" else ""
+            ),
         },
         "summary": (
-            f"已锁定 V3 拆层 1-Shot PDK 物理基底（SHA256={sha[:12]}）：R_via={basis['wire'].get('r_via_stack_ohm', 1.09)} Ω + "
-            f"{basis['wire'].get('r_metal_um', basis['wire']['r_per_um'])} Ω/µm，NMOS C_gd={basis['nmos_lvt']['c_gd']} / C_gs={basis['nmos_lvt']['c_gs']} fF/µm；"
-            f"配合全自动线长估算，3 横向校验 + 2 独立盲测（T4 -1.2% / T5 +2.2%）5 路总平均 BW 误差 3.12%、GD 误差 2.08%。"
+            f"已锁定 V3/V2 兼容 PDK 物理基底（SHA256={sha[:12]} · 模式 {mode} · {len(live_inverted_keys)} 项反演）："
+            f"R_via={basis['wire'].get('r_via_stack_ohm', 1.09)} Ω + {basis['wire'].get('r_metal_um', basis['wire']['r_per_um'])} Ω/µm，"
+            f"NMOS C_gd={basis['nmos_lvt']['c_gd']} / C_gs={basis['nmos_lvt']['c_gs']} / C_ds={basis['nmos_lvt']['c_ds']} fF/µm。"
         ),
     }
 

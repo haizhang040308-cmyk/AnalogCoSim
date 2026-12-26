@@ -33,6 +33,17 @@ from backend.bus_supervisor import (
     classify_erc_findings,
 )
 from backend.pdk_manager import PROFILES_DIR, load_pdk_profile
+from backend.pdk_parasitic_db import (
+    DEMO_VERIFY_GEOMETRIES_180NM,
+    build_default_unified_db,
+    generate_orthogonal_testkey_coupon,
+    invert_unified_db_from_spf,
+    predict_circuit_from_unified_db,
+    scan_pdk_parasitic_sources,
+    synthesize_demo_testkey_spf,
+    synthesize_demo_verify_spf,
+    verify_parasitic_db_accuracy,
+)
 from backend.pex_emx_co_inspector import (
     generate_ablation_spf,
     parse_dspf_parasitics,
@@ -48,7 +59,7 @@ from backend.signoff_manager import parse_gds_bytes_to_colayout_state
 
 SERVER_INFO = {
     "name": "analogcosim-mcp",
-    "version": "1.0.0",
+    "version": "2.0.0",
 }
 PROTOCOL_VERSION = "2024-11-05"
 
@@ -165,6 +176,48 @@ TOOL_SPECS: List[Dict[str, Any]] = [
                 "dual_gate_strap": {"type": "boolean", "default": True},
                 "include_surrogate_scs": {"type": "boolean", "default": True},
                 "calibrate_spf_path": {"type": "string", "description": "Optional extracted .spf file to calibrate predictor against real silicon layout."},
+            },
+        },
+    },
+    {
+        "name": "acs_scan_pdk_parasitic_route",
+        "description": "AnalogCoSim V2.0 Stage-A Three-Path PDK Scanner: inspect a PDK directory or rule text against 4 criteria (encryption, format ITF/ICT/RC-Table, 6-domain physical coverage, parse confidence) and route to DIRECT_PARSE, HYBRID_CALIBRATION, or TESTKEY_PEX.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pdk_dir": {"type": "string", "description": "Optional local PDK directory path."},
+                "inline_files": {"type": "object", "description": "Optional dict of {filename: text} rule snippets."},
+                "pdk_id": {"type": "string", "default": "180nm"},
+                "corner": {"type": "string", "default": "TYPICAL"},
+            },
+        },
+    },
+    {
+        "name": "acs_generate_testkey_coupon",
+        "description": "AnalogCoSim V2.0 Stage-B2: Generate a 6-in-1 Orthogonal Process Calibration Coupon (MOS local, 2-L/2-W metal lines, 3-spacing lateral pairs, cross-layer overlap plates, 2-count via chains, passive array) outputting binary GDSII, LVS SPICE, SKILL, and Calibre xRC / StarRC command decks.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pdk_id": {"type": "string", "default": "180nm"},
+                "include_gds_b64": {"type": "boolean", "default": False},
+            },
+        },
+    },
+    {
+        "name": "acs_build_verify_predict_pdk_db",
+        "description": "AnalogCoSim V2.0 End-to-End Unified Process Parasitic DB Pipeline: invert/merge from Orthogonal Test-Key or arbitrary circuit .spf (Calibre xRC & StarRC), run mandatory Accuracy Verification Gate (PASS/WARN/DOWNGRADE_REQUIRED), and predict via 3 decoupled modes (SCHEMATIC_ONLY arbitrary SPICE netlist envelope, FLOORPLAN_PREROUTE, or LAYOUT_GEOMETRY_FAST_CALC).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pdk_id": {"type": "string", "default": "180nm"},
+                "corner": {"type": "string", "default": "TYPICAL"},
+                "spf_text": {"type": "string", "description": "Optional extracted .spf text (Test-Key or arbitrary circuit)."},
+                "spf_path": {"type": "string", "description": "Optional local .spf path."},
+                "use_demo_testkey_spf": {"type": "boolean", "default": False},
+                "verify_spf_text": {"type": "string", "description": "Optional ground-truth verification .spf text."},
+                "predict_mode": {"type": "string", "enum": ["SCHEMATIC_ONLY", "FLOORPLAN_PREROUTE", "LAYOUT_GEOMETRY_FAST_CALC"], "default": "SCHEMATIC_ONLY"},
+                "spice_netlist": {"type": "string", "description": "Arbitrary SPICE/Spectre subcircuit netlist for SCHEMATIC_ONLY prediction."},
+                "layout_geometries": {"type": "array", "description": "Optional per-net layout geometries for verification or Mode-3 fast calculation."},
             },
         },
     },
@@ -299,6 +352,67 @@ def execute_mcp_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -> D
             spf_txt = _safe_read_text(str(args["calibrate_spf_path"]))
             out["calibration"] = calibrate_predictor_from_spf(pred, spf_txt, corner="rcmax")
         return out
+
+    if name == "acs_scan_pdk_parasitic_route":
+        pdk_dir = str(args.get("pdk_dir") or "").strip()
+        if pdk_dir:
+            chk = check_tool_call_safety("read_file", {"path": pdk_dir})
+            if not chk["allowed"]:
+                raise PermissionError(f"[{chk['rule_id']}] {chk['reason']}")
+        return scan_pdk_parasitic_sources(
+            pdk_dir=pdk_dir,
+            inline_files=args.get("inline_files") or {},
+            pdk_id=str(args.get("pdk_id", "180nm")),
+            corner=str(args.get("corner", "TYPICAL")),
+        )
+
+    if name == "acs_generate_testkey_coupon":
+        pdk_id = str(args.get("pdk_id", "180nm"))
+        try:
+            pdk_prof = load_pdk_profile(pdk_id, PROFILES_DIR)
+        except Exception:
+            pdk_prof = None
+        return generate_orthogonal_testkey_coupon(
+            pdk_profile=pdk_prof,
+            pdk_id=pdk_id,
+            include_gds_b64=bool(args.get("include_gds_b64", False)),
+        )
+
+    if name == "acs_build_verify_predict_pdk_db":
+        pdk_id = str(args.get("pdk_id", "180nm"))
+        corner = str(args.get("corner", "TYPICAL"))
+        spf_txt = str(args.get("spf_text") or "").strip()
+        if not spf_txt and args.get("spf_path"):
+            spf_txt = _safe_read_text(str(args["spf_path"]))
+        if not spf_txt and bool(args.get("use_demo_testkey_spf", False)):
+            spf_txt = synthesize_demo_testkey_spf(pdk_id=pdk_id, corner=corner)
+        if spf_txt:
+            inv = invert_unified_db_from_spf(spf_txt, pdk_id=pdk_id, corner=corner)
+            db = inv["db"]
+        else:
+            inv = {"ok": True, "mode": "DEFAULT_DB", "updated_count": 0}
+            db = build_default_unified_db(pdk_id=pdk_id, corner=corner)
+        ver_res = None
+        geoms = args.get("layout_geometries") or DEMO_VERIFY_GEOMETRIES_180NM
+        if args.get("verify_spf_text"):
+            ver_res = verify_parasitic_db_accuracy(db, str(args["verify_spf_text"]), layout_geometries=geoms)["verification"]
+        elif bool(args.get("use_demo_testkey_spf", False)):
+            ver_res = verify_parasitic_db_accuracy(db, synthesize_demo_verify_spf(db), layout_geometries=geoms)["verification"]
+        pred_res = None
+        if args.get("spice_netlist") or args.get("layout_geometries"):
+            pred_res = predict_circuit_from_unified_db(
+                db=db,
+                mode=str(args.get("predict_mode", "SCHEMATIC_ONLY")),
+                spice_netlist=str(args.get("spice_netlist") or ""),
+                layout_geometries=geoms,
+            )
+        return {
+            "ok": True,
+            "inversion": {k: v for k, v in inv.items() if k != "db"},
+            "db_meta": db.get("meta"),
+            "verification": ver_res,
+            "prediction": pred_res,
+        }
 
     raise ValueError(f"Unknown MCP tool: {name}")
 

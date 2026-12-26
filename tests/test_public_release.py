@@ -322,9 +322,12 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
 
         lst = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
         names = {t["name"] for t in lst["result"]["tools"]}
-        self.assertEqual(len(names), 9)
+        self.assertEqual(len(names), 12)
         self.assertIn("acs_parse_spf_and_ablate", names)
         self.assertIn("acs_predict_presim_parasitics", names)
+        self.assertIn("acs_scan_pdk_parasitic_route", names)
+        self.assertIn("acs_generate_testkey_coupon", names)
+        self.assertIn("acs_build_verify_predict_pdk_db", names)
 
         # Subprocess real stdio round-trip (NDJSON)
         reqs = "\n".join([
@@ -333,6 +336,9 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
             json.dumps({"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "acs_parse_gds_summary", "arguments": {"gds_path": str(CASE1_DIR / "wb_tia_fe_130nm.gds")}}}),
             json.dumps({"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "acs_check_safety_fence", "arguments": {"tool_name": "bash", "args": {"command": "rm -f layout.oa.cdslck"}}}}),
             json.dumps({"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "acs_predict_presim_parasitics", "arguments": {"net_name": "MID_P", "wire_len_um": 86.0, "neighbor_spacing_um": 0.45, "calibrate_spf_path": str(CASE1_DIR / "wb_tia_fe_130nm_rcmax.spf")}}}),
+            json.dumps({"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "acs_scan_pdk_parasitic_route", "arguments": {"pdk_id": "180nm", "inline_files": {"p180.itf": "DIELECTRIC PMD { THICKNESS=0.85 ER=4.1 }\nCONDUCTOR M1 { THICKNESS=0.53 RPSQ=0.08 WMIN=0.23 SMIN=0.23 }\nVIA VIA1 { FROM=M1 TO=M2 RPV=4.5 }"}}}}),
+            json.dumps({"jsonrpc": "2.0", "id": 16, "method": "tools/call", "params": {"name": "acs_generate_testkey_coupon", "arguments": {"pdk_id": "180nm"}}}),
+            json.dumps({"jsonrpc": "2.0", "id": 17, "method": "tools/call", "params": {"name": "acs_build_verify_predict_pdk_db", "arguments": {"pdk_id": "180nm", "use_demo_testkey_spf": True, "predict_mode": "SCHEMATIC_ONLY", "spice_netlist": ".subckt CR INP OUTP VSS\nMN1 OUTP INP VSS VSS nch w=24u l=0.18u nf=12\n.ends"}}}),
         ]) + "\n"
         proc = subprocess.run(
             [sys.executable, str(ROOT / "backend" / "acs_mcp_server.py")],
@@ -340,7 +346,7 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         resps = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
-        self.assertEqual(len(resps), 5)
+        self.assertEqual(len(resps), 8)
         sc_out = json.loads(resps[0]["result"]["content"][0]["text"])
         self.assertTrue(sc_out["ok"])
         gds_out = json.loads(resps[2]["result"]["content"][0]["text"])
@@ -352,6 +358,13 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
         self.assertTrue(pre_out["ok"])
         self.assertIn("surrogate_scs", pre_out)
         self.assertIn("calibration", pre_out)
+        v2_scan = json.loads(resps[5]["result"]["content"][0]["text"])
+        self.assertEqual(v2_scan["route"], "HYBRID_CALIBRATION")
+        v2_tk = json.loads(resps[6]["result"]["content"][0]["text"])
+        self.assertEqual(v2_tk["cell_name"], "ACS_PROCESS_CAL_COUPON")
+        v2_pipe = json.loads(resps[7]["result"]["content"][0]["text"])
+        self.assertEqual(v2_pipe["verification"]["status"], "PASS")
+        self.assertEqual(v2_pipe["prediction"]["mode"], "SCHEMATIC_ONLY")
 
     def test_15_live_http_server_and_scoped_agent_403(self):
         tmp_dir = pathlib.Path(tempfile.mkdtemp(prefix="acs_http_"))
@@ -425,6 +438,26 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
                 )
                 self.assertEqual(c_j, 200)
                 self.assertEqual(j_res["job"]["job_type"], "SPECTRE_4CORNER_FAST_SIGNOFF")
+
+                # Test V2.0 Three-Path PDK DB + Test-Key + Verify + 3-Mode Predict HTTP APIs
+                c_v1, v1 = _http_json(base + "/api/pdk/v2/scan_sources", method="POST", payload={"preset": "demo_180nm_itf_hybrid"})
+                self.assertEqual(c_v1, 200)
+                self.assertEqual(v1["route"], "HYBRID_CALIBRATION")
+                c_v2, v2 = _http_json(base + "/api/pdk/v2/generate_testkey", method="POST", payload={"pdk_id": "180nm"})
+                self.assertEqual(c_v2, 200)
+                self.assertGreater(v2["gds_size_bytes"], 2000)
+                c_v3, v3 = _http_json(base + "/api/pdk/v2/invert_db", method="POST", payload={"pdk_id": "180nm", "use_demo_testkey_spf": True})
+                self.assertEqual(c_v3, 200)
+                self.assertEqual(v3["db"]["meta"]["coverage_pct"], 100.0)
+                c_v4, v4 = _http_json(base + "/api/pdk/v2/verify_db", method="POST", payload={})
+                self.assertEqual(c_v4, 200)
+                self.assertEqual(v4["verification"]["status"], "PASS")
+                c_v5, v5 = _http_json(base + "/api/pdk/v2/predict", method="POST", payload={"mode": "FLOORPLAN_PREROUTE"})
+                self.assertEqual(c_v5, 200)
+                self.assertEqual(v5["mode"], "FLOORPLAN_PREROUTE")
+                with urllib.request.urlopen(base + "/api/pdk/v2/testkey.gds?pdk_id=180nm", timeout=10) as resp:
+                    gds_dl = resp.read()
+                self.assertGreater(len(gds_dl), 2000)
             finally:
                 srv.shutdown()
                 srv.server_close()
@@ -506,6 +539,108 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
         self.assertIn("INDUCTOR_25D_APPLET", hit_codes)
         self.assertIn("FAST_4CORNER_SIGNOFF", hit_codes)
         self.assertIn("PDK_BASIS_ZERO_SHOT", hit_codes)
+
+    def test_15c_v2_three_path_pdk_db_testkey_and_3mode_predictor(self):
+        import base64
+        from backend.pdk_parasitic_db import (
+            DEMO_ITF_180NM,
+            DEMO_SPICE_CURRENT_REUSE_180NM,
+            DEMO_VERIFY_GEOMETRIES_180NM,
+            generate_orthogonal_testkey_coupon,
+            invert_unified_db_from_spf,
+            predict_circuit_from_unified_db,
+            scan_pdk_parasitic_sources,
+            synthesize_demo_testkey_spf,
+            synthesize_demo_verify_spf,
+            verify_parasitic_db_accuracy,
+        )
+        from backend.presim_parasitic_predictor import calibrate_pdk_basis_from_spf
+        from backend.platform_assistant import answer_platform_question
+
+        # 1. Path 1: Fully readable 6/6 domains -> DIRECT_PARSE
+        r_direct = scan_pdk_parasitic_sources(
+            inline_files={
+                "p180.itf": DEMO_ITF_180NM,
+                "dev.tbl": "DEVICE_LOCAL nmos c_gd_ff_um=0.14 c_gs_ff_um=0.16 c_ds_ff_um=0.08 k_rg_ohm_um=380\n",
+            },
+            pdk_id="180nm",
+        )
+        self.assertEqual(r_direct["route"], "DIRECT_PARSE")
+        self.assertEqual(r_direct["criteria_checks"]["coverage_pct"], 100.0)
+
+        # 2. Path 2: Plaintext ITF only (BEOL+Via, missing device_local) -> HYBRID_CALIBRATION
+        r_hyb = scan_pdk_parasitic_sources(inline_files={"p180.itf": DEMO_ITF_180NM}, pdk_id="180nm")
+        self.assertEqual(r_hyb["route"], "HYBRID_CALIBRATION")
+        self.assertIn("device_local", r_hyb["criteria_checks"]["missing_domains"])
+
+        # 3. Path 3: Encrypted binary .nxtgrd / .xrc -> TESTKEY_PEX
+        r_enc = scan_pdk_parasitic_sources(
+            inline_files={"rcmax.nxtgrd": "STARRC_NXTGRD ENCRYPTED", "xrc.enc": "CALIBRE ENCRYPTED"},
+            pdk_id="28nm",
+        )
+        self.assertEqual(r_enc["route"], "TESTKEY_PEX")
+
+        # 4. 6-in-1 Orthogonal Test-Key GDS roundtrip + Calibre xRC Test-Key inversion accuracy (<2%)
+        pdk_180 = load_pdk_profile("180nm", PROFILES_DIR)
+        tk = generate_orthogonal_testkey_coupon(pdk_profile=pdk_180, pdk_id="180nm", include_gds_b64=True)
+        gds_state = parse_gds_bytes_to_colayout_state(base64.b64decode(tk["gds_b64"]), active_pdk=pdk_180, source_path="tk.gds")
+        self.assertGreaterEqual(len(gds_state["oa_shapes"]), 60)
+        self.assertIn("PEX NETLIST", tk["calibre_xrc_cmd"])
+        self.assertIn("NETLIST_FORMAT: SPF", tk["starrc_cmd"])
+
+        tk_spf = synthesize_demo_testkey_spf(pdk_id="180nm", corner="TYPICAL", tool_style="CALIBRE_XRC")
+        inv_tk = invert_unified_db_from_spf(tk_spf, pdk_id="180nm", base_db=r_hyb["db"])
+        self.assertEqual(inv_tk["mode"], "ORTHOGONAL_TESTKEY_PEX")
+        self.assertEqual(inv_tk["routing_contamination_risk"], "LOW")
+        self.assertEqual(inv_tk["db"]["meta"]["coverage_pct"], 100.0)
+        # Verify 2-length/2-width regression accurately recovered M1 R_sq=0.082 & VIA1 R_via=4.8
+        self.assertAlmostEqual(inv_tk["db"]["beol_layers"]["M1"]["r_sq_ohm"], 0.082, delta=0.002)
+        self.assertAlmostEqual(inv_tk["db"]["vias"]["VIA1"]["r_via_ohm"], 4.8, delta=0.05)
+
+        # 5. Exact regression test: Arbitrary 180nm Comparator in Calibre xRC syntax with NO *|P
+        #    and custom net names must NEVER return 0 updated params AND must warn routing contamination!
+        arb_calibre_spf = "\n".join([
+            "* Calibre xRC sub-block extraction (no *|P ports, custom net names)",
+            "*|NET VIN_P 8.2f",
+            "r_1 VIN_P:1 XCOMP/MN_DIFF1:G 14.5",
+            "*|NET OUT_CMP 15.0f",
+            "r_2 OUT_CMP:1 XCOMP/MN_DIFF1:D 6.2",
+            "*|NET TAIL_N 12.0f",
+            "r_3 TAIL_N:1 XCOMP/MN_DIFF1:S 4.8",
+            "c_1 VIN_P:1 OUT_CMP:1 3.16e-15",
+            "c_2 VIN_P:1 TAIL_N:1 1.69e-15",
+            "c_3 OUT_CMP:1 TAIL_N:1 19.01e-15",
+            "c_4 OUT_CMP:1 VSS 9.5f",
+            "M_DIFF1 OUT_CMP VIN_P TAIL_N VSS nch w=24u l=0.18u nf=12",
+        ])
+        cal_arb = calibrate_pdk_basis_from_spf(arb_calibre_spf, pdk_id="180nm", w_nmos_um=24.0)
+        self.assertGreater(cal_arb["live_inversion_report"]["inverted_count"], 0)
+        self.assertEqual(cal_arb["routing_contamination_risk"], "HIGH")
+        self.assertAlmostEqual(cal_arb["basis"]["nmos_lvt"]["c_ds"], 19.01 / 24.0, delta=0.02)
+
+        # 6. Mandatory Accuracy Verification Gate (PASS vs DOWNGRADE_REQUIRED)
+        gt_good = synthesize_demo_verify_spf(inv_tk["db"], noise_pct=2.5)
+        v_pass = verify_parasitic_db_accuracy(inv_tk["db"], gt_good, layout_geometries=DEMO_VERIFY_GEOMETRIES_180NM)
+        self.assertEqual(v_pass["verification"]["status"], "PASS")
+        gt_bad = synthesize_demo_verify_spf(inv_tk["db"], noise_pct=35.0)
+        v_fail = verify_parasitic_db_accuracy(inv_tk["db"], gt_bad, layout_geometries=DEMO_VERIFY_GEOMETRIES_180NM)
+        self.assertEqual(v_fail["verification"]["status"], "DOWNGRADE_REQUIRED")
+
+        # 7. Decoupled 3-Mode Predictor (SCHEMATIC_ONLY envelope + Mode 3 fast layout calc)
+        p_sch = predict_circuit_from_unified_db(inv_tk["db"], mode="SCHEMATIC_ONLY", spice_netlist=DEMO_SPICE_CURRENT_REUSE_180NM)
+        self.assertEqual(p_sch["subckt"], "DEMO_CR_OTA")
+        net12 = next(n for n in p_sch["nets"] if n["net"] == "NET12")
+        self.assertGreater(net12["c_device_local_ff"], 5.0)
+        self.assertLess(net12["c_envelope_ff"][0], net12["c_envelope_ff"][1])
+        self.assertIn("route_style", p_sch["surrogate_scs"])
+
+        p_lay = predict_circuit_from_unified_db(inv_tk["db"], mode="LAYOUT_GEOMETRY_FAST_CALC", layout_geometries=DEMO_VERIFY_GEOMETRIES_180NM)
+        self.assertEqual(len(p_lay["nets"]), 2)
+        self.assertGreater(p_lay["nets"][0]["r_eff_ohm"], 5.0)
+
+        # 8. Platform assistant knowledge match for V2.0 Three-Path Test-Key
+        ans_v2 = answer_platform_question("三路建库和正交 Test-Key 怎么解决 Calibre xRC 布线混叠和 0 个参数问题？", {}, {}, {})
+        self.assertIn("PDK_V2_THREE_PATH_TESTKEY", {h["code"] for h in ans_v2["knowledge_hits"]})
 
     def test_16_repro_scripts_and_standalone_snapshot(self):
         for script in (CASE1_DIR / "run_case1_repro.py", CASE2_DIR / "run_case2_repro.py"):

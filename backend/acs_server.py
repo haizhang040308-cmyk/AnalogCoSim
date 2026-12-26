@@ -59,6 +59,19 @@ from backend.pdk_rules_engine import (
     parse_calibre_drc_summary,
     run_selectable_audit,
 )
+from backend.pdk_parasitic_db import (
+    DEMO_ITF_180NM,
+    DEMO_SPICE_CURRENT_REUSE_180NM,
+    DEMO_VERIFY_GEOMETRIES_180NM,
+    build_default_unified_db,
+    generate_orthogonal_testkey_coupon,
+    invert_unified_db_from_spf,
+    predict_circuit_from_unified_db,
+    scan_pdk_parasitic_sources,
+    synthesize_demo_testkey_spf,
+    synthesize_demo_verify_spf,
+    verify_parasitic_db_accuracy,
+)
 from backend.pex_emx_co_inspector import (
     cross_probe,
     generate_ablation_spf,
@@ -1195,6 +1208,36 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                     })
                     return
 
+                if path == "/api/pdk/v2/status":
+                    pdk_id = store.get_active_pdk().get("pdk_id", "180nm")
+                    db = getattr(store, "_unified_pdk_db", None) or build_default_unified_db(pdk_id=pdk_id)
+                    store._unified_pdk_db = db
+                    self._send_json({
+                        "ok": True,
+                        "db": db,
+                        "demo_itf_180nm": DEMO_ITF_180NM,
+                        "demo_spice_netlist": DEMO_SPICE_CURRENT_REUSE_180NM,
+                        "demo_verify_geometries": DEMO_VERIFY_GEOMETRIES_180NM,
+                    })
+                    return
+
+                if path == "/api/pdk/v2/testkey.gds":
+                    import base64 as _b64
+                    pdk_id = qs.get("pdk_id", [store.get_active_pdk().get("pdk_id", "180nm")])[0]
+                    try:
+                        pdk_prof = load_pdk_profile(pdk_id, store.profiles_dir)
+                    except Exception:
+                        pdk_prof = store.get_active_pdk()
+                    res_tk = generate_orthogonal_testkey_coupon(pdk_profile=pdk_prof, pdk_id=pdk_id, include_gds_b64=True)
+                    gds_raw = _b64.b64decode(res_tk["gds_b64"])
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Disposition", f'attachment; filename="ACS_PROCESS_CAL_COUPON_{pdk_id}.gds"')
+                    self.send_header("Content-Length", str(len(gds_raw)))
+                    self.end_headers()
+                    self.wfile.write(gds_raw)
+                    return
+
                 if path == "/api/servers":
                     self._send_json(store.get_servers_info())
                     return
@@ -1673,6 +1716,95 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                         topology=str(body.get("topology", "inv_tia")),
                         basis=basis,
                         custom_spec=body.get("custom_spec") or {},
+                    )
+                    self._send_json(res)
+                    return
+
+                if path == "/api/pdk/v2/scan_sources":
+                    pdk_id = str(body.get("pdk_id") or store.get_active_pdk().get("pdk_id", "180nm"))
+                    corner = str(body.get("corner") or "TYPICAL")
+                    preset = str(body.get("preset") or "").strip().lower()
+                    pdk_dir = str(body.get("pdk_dir") or "").strip()
+                    inline_files = dict(body.get("inline_files") or {})
+                    if preset == "demo_180nm_itf_hybrid":
+                        pdk_id = "180nm"
+                        inline_files = {"process_180nm.itf": DEMO_ITF_180NM}
+                    elif preset == "demo_180nm_readable_full":
+                        pdk_id = "180nm"
+                        inline_files = {
+                            "process_180nm.itf": DEMO_ITF_180NM,
+                            "device_local_180nm.tbl": (
+                                "DEVICE_LOCAL nmos c_gd_ff_um=0.138 c_gs_ff_um=0.162 c_ds_ff_um=0.084 c_db_ff_um=0.132 c_sb_ff_um=0.132 k_rg_ohm_um=375 k_rd_ohm_um=45 k_rs_ohm_um=45\n"
+                                "DEVICE_LOCAL pmos c_gd_ff_um=0.152 c_gs_ff_um=0.180 c_ds_ff_um=0.090 c_db_ff_um=0.148 c_sb_ff_um=0.148 k_rg_ohm_um=415 k_rd_ohm_um=50 k_rs_ohm_um=50\n"
+                            ),
+                        }
+                    elif preset == "demo_28nm_encrypted_testkey":
+                        pdk_id = "28nm"
+                        inline_files = {
+                            "rcmax_28nm.nxtgrd": "STARRC_NXTGRD ENCRYPTED BINARY RULE FILE",
+                            "calibre_28nm.xrc.enc": "CALIBRE ENCRYPTED RULE DECK",
+                        }
+                    elif str(body.get("rule_text") or "").strip():
+                        fn = str(body.get("rule_filename") or "user_rules.itf").strip()
+                        inline_files[fn] = str(body.get("rule_text"))
+                    res = scan_pdk_parasitic_sources(
+                        pdk_dir=pdk_dir, inline_files=inline_files, pdk_id=pdk_id, corner=corner
+                    )
+                    store._unified_pdk_db = res["db"]
+                    self._send_json(res)
+                    return
+
+                if path == "/api/pdk/v2/generate_testkey":
+                    import base64 as _b64
+                    pdk_id = str(body.get("pdk_id") or store.get_active_pdk().get("pdk_id", "180nm"))
+                    try:
+                        pdk_prof = load_pdk_profile(pdk_id, store.profiles_dir)
+                    except Exception:
+                        pdk_prof = store.get_active_pdk()
+                    res = generate_orthogonal_testkey_coupon(pdk_profile=pdk_prof, pdk_id=pdk_id, include_gds_b64=True)
+                    if bool(body.get("load_to_canvas", False)) and res.get("gds_b64"):
+                        gds_raw = _b64.b64decode(res["gds_b64"])
+                        loaded_st = parse_gds_bytes_to_colayout_state(gds_raw, active_pdk=pdk_prof, source_path=f"ACS_PROCESS_CAL_COUPON_{pdk_id}.gds")
+                        store.set_live_oa_design(loaded_st)
+                        res["loaded_to_canvas"] = True
+                    self._send_json(res)
+                    return
+
+                if path == "/api/pdk/v2/invert_db":
+                    pdk_id = str(body.get("pdk_id") or store.get_active_pdk().get("pdk_id", "180nm"))
+                    corner = str(body.get("corner") or "TYPICAL")
+                    spf_txt = str(body.get("spf_text") or "").strip()
+                    tool_style = str(body.get("tool_style") or "CALIBRE_XRC").upper()
+                    if not spf_txt or bool(body.get("use_demo_testkey_spf", False)):
+                        spf_txt = synthesize_demo_testkey_spf(pdk_id=pdk_id, corner=corner, tool_style=tool_style)
+                    base_db = body.get("base_db") or (getattr(store, "_unified_pdk_db", None) if bool(body.get("merge_with_active", True)) else None)
+                    res = invert_unified_db_from_spf(spf_txt, pdk_id=pdk_id, corner=corner, base_db=base_db)
+                    if res.get("ok"):
+                        store._unified_pdk_db = res["db"]
+                    self._send_json(res)
+                    return
+
+                if path == "/api/pdk/v2/verify_db":
+                    db = body.get("db") or getattr(store, "_unified_pdk_db", None) or build_default_unified_db(pdk_id=store.get_active_pdk().get("pdk_id", "180nm"))
+                    gt_spf = str(body.get("ground_truth_spf") or "").strip()
+                    geoms = body.get("layout_geometries") or DEMO_VERIFY_GEOMETRIES_180NM
+                    if not gt_spf:
+                        noise_pct = float(body.get("demo_noise_pct", 2.5))
+                        gt_spf = synthesize_demo_verify_spf(db, noise_pct=noise_pct)
+                    res = verify_parasitic_db_accuracy(db, ground_truth_spf=gt_spf, layout_geometries=geoms)
+                    store._unified_pdk_db = res["db"]
+                    self._send_json(res)
+                    return
+
+                if path == "/api/pdk/v2/predict":
+                    db = body.get("db") or getattr(store, "_unified_pdk_db", None) or build_default_unified_db(pdk_id=store.get_active_pdk().get("pdk_id", "180nm"))
+                    mode = str(body.get("mode") or "SCHEMATIC_ONLY").upper()
+                    spice_txt = str(body.get("spice_netlist") or DEMO_SPICE_CURRENT_REUSE_180NM)
+                    geoms = body.get("layout_geometries") or DEMO_VERIFY_GEOMETRIES_180NM
+                    fp_state = store.get_snapshot() if mode == "FLOORPLAN_PREROUTE" else None
+                    res = predict_circuit_from_unified_db(
+                        db=db, mode=mode, spice_netlist=spice_txt,
+                        layout_geometries=geoms, floorplan_state=fp_state,
                     )
                     self._send_json(res)
                     return

@@ -14,7 +14,7 @@
 4. [阶段 2–3：人在环电路偏好 + 五条物理底线 + 模块权限硬锁](#4-阶段-23人在环电路偏好--五条物理底线--模块权限硬锁)
 5. [阶段 4：全套 RCC X 光透视 + 拖入 `.spf` 一键压成开关前仿 RC](#5-阶段-4全套-rcc-x-光透视--拖入-spf-一键压成开关前仿-rc)
 6. [阶段 5：同画布 2.5D 电感逐层预演 + 一键并回全片主画布](#6-阶段-5同画布-25d-电感逐层预演--一键并回全片主画布)
-7. [进阶核心：AI 1-Shot 工艺基底标定与跨电路零样本泛化（含 `auto_span`）](#7-进阶核心ai-1-shot-工艺基底标定与跨电路零样本泛化含-auto_span)
+7. [进阶核心：AI 1-Shot 工艺基底标定与 V2.0 三路 PDK 建库 / 6合1 正交 Test-Key / 任意网表三档预测](#7-进阶核心ai-1-shot-工艺基底标定与跨电路零样本泛化含-auto_span)
 8. [独立第三方只读监理控制塔（30 秒演示假后仿拦截与 2 轮熔断）](#8-独立第三方只读监理控制塔30-秒演示假后仿拦截与-2-轮熔断)
 9. [内置平台智能小助手：随时问答与分级确认执行](#9-内置平台智能小助手随时问答与分级确认执行)
 10. [独立新用户进阶指南：接入你自己的服务器、PDK、4 角签核与 MCP](#10-独立新用户进阶指南接入你自己的服务器pdk4-角签核与-mcp)
@@ -187,6 +187,35 @@ python3 backend/acs_server.py --host 127.0.0.1 --port 8765
 2. **实时查看自动推算结果（区域 ②）**：程序自动按面积公式推算出紧凑版图面积 `A_est`、等效端口跨度 `L_port`、端口干线阻与输入总寄生电容（如需手动覆盖线长，取消勾选 `auto_span` 即可自由填写 `L_wire`）；
 3. **复制 `LPE=0` 前仿网表并注意适用边界（区域 ③ & ④）**：左侧蓝色边框清晰标注了本模型的工程边界——适用于同一工艺节点、器件族被母模覆盖的 `0.1–35 GHz` RC 主导核心模块（预期误差 `±5%–10%`）；最终流片签核及跨芯片长串扰仍须切回全量 StarRC / EMX 提取。
 
+### 7.3 V2.0 重磅升级：三路自适应 PDK 建库、6 合 1 正交 Test-Key 与任意电路三档预测
+
+当你需要把平台迁移到**全新工艺（如 180nm / 130nm / 45nm / 28nm / 12nm）**，或者预测**全新非高速/人工布线模拟电路（如比较器、电流复用 OTA、运放等）**时，普通单电路 1-Shot 反演会把标定电路自身的随机走线耦合混进单位栅宽电容里（导致跨异构电路逐节点误差放大）。
+
+为此，`AnalogCoSim V2.0` 在 **`⚡ 前仿试算台`** 新增了 **`🏗️ V2.0 三路 PDK 建库 & 6合1 Test-Key & 三档预测`** 专属工作台，把**纯工艺物理基底（$\Phi_{\text{PDK}}$）**与**具体电路几何（$G_{\text{Layout}}$）**彻底解耦：
+
+![图 12 · V2.0 三路 PDK 建库、6合1 Test-Key、精度验证门禁与任意 SPICE 三档预测](images/manual/12_v2_three_path_testkey_db.png)
+
+1. **STEP 1 · 三路自适应 PDK 扫描路由（4 维判别）**：
+   - 自动检查你指定的 PDK 目录或粘贴文本的**是否加密、文件格式（`ITF / ICT / 明文 RC 表`）、6 大物理域覆盖率（`beol_r_sq`、`beol_c_area_fringe`、`beol_c_lateral`、`beol_c_overlap`、`via_r`、`device_local`）与规则可解释性**：
+     - **路径 1 · 完全可读**：直接解析全 6 域建库；
+     - **路径 2 · 部分可读（商业工艺最常见）**：明文可读的 BEOL/通孔直读，缺失项（如 `device_local`）由 Test-Key 补齐合并；
+     - **路径 3 · 加密/不可读（如 `.nxtgrd` / 加密 `.xrc`）**：直接转入 6 合 1 正交 Test-Key 单次 PEX 路径。
+2. **STEP 2 · 一键生成 6 合 1 正交 Test-Key 套件 & 兼容 `Calibre xRC / StarRC` 双引擎反演**：
+   - 点击 **`📐 生成 6合1 Test-Key`** 即可纯 Python 生成 1 块集成 6 类正交结构（多 `W/nf` MOS 局部、2 长×2 宽金属线、3 间距平行耦合、相邻跨层交叠、2 数量通孔链、电阻/电容阵列）的**二进制 `.gds` + LVS `.spice` + SKILL + `Calibre xRC / StarRC` 提取命令卡**；
+   - 点击 **`👁️ 加载 GDS 到主画布`** 可立即在主画布 X 光视图检查全部 6 块测试图形（或点 **`⬇️ 下载 .gds`** 导出至服务器）：
+
+![图 13 · 6 合 1 正交 Test-Key 版图直接渲染至主画布](images/manual/13_v2_testkey_gds_canvas.png)
+
+   - 粘贴真实 `Calibre xRC` 或 `StarRC` 提取的 `.spf` 并点 **`🔬 反演 / 合并至统一工艺寄生数据库`**：
+     - 识别 `TK_*` 正交测试网时，通过两长度/两宽度差分回归无污染反演全 6 域参数；
+     - 即使粘贴普通任意功能电路 `.spf`（无固定网名、无 `*|P` 顶层端口），也能通过通用器件识别完成反演（彻底修复更新 `0` 参数问题），并主动弹出 **`布线混叠风险=HIGH`** 提示改用正交 Test-Key。
+3. **STEP 3 · 强制精度验证门禁**：
+   - 入库前自动对参考 `.spf` 执行逐网回代校验，输出 `C_MAPE / R_MAPE` 与硬门禁判定（`PASS ≤10%` 放行，`10–20% WARN`，`>20%` 自动提示降级混合/Test-Key 重标）。
+4. **STEP 4 · 三档几何解耦预测台（$\Phi_{\text{PDK}} \otimes G_{\text{Layout}}$）**：
+   - **模式 1 · 任意 SPICE/Spectre 原理图网表**：直接粘贴任意子电路（`.subckt ... M/R/C ... .ends`），输出每个节点的**确定性器件局部下界 + `[紧凑自动版图 .. 宽松人工布线]` 区间包络**及可开关 `.scs`（诚实不硬猜未知人工绕线单点）；
+   - **模式 2 · 当前画布 Floorplan 虚拟预布线**：按主画布模块坐标做 HPWL 预布线 × 统一工艺库；
+   - **模式 3 · 实际版图几何秒级复算**：按金属段长/宽/层、邻线间距、跨层重叠与过孔数 × 统一工艺库毫秒级逐网复算。
+
 ---
 
 ## 8. 独立第三方只读监理控制塔（30 秒演示假后仿拦截与 2 轮熔断）
@@ -257,7 +286,7 @@ python3 backend/acs_server.py --host 127.0.0.1 --port 8765
 
 ### 10.4 挂载为标准 MCP 工具（Antigravity / Claude Code / Cursor / DSH 通用）
 
-`AnalogCoSim` 内置零依赖标准 MCP（JSON-RPC 2.0 over stdio）服务端 `backend/acs_mcp_server.py`，把下面配置写入任意支持 MCP 的客户端即可赋予你的 AI 助手 **9 个受安全围栏保护的确定性芯片工程工具**：
+`AnalogCoSim` 内置零依赖标准 MCP（JSON-RPC 2.0 over stdio）服务端 `backend/acs_mcp_server.py`，把下面配置写入任意支持 MCP 的客户端即可赋予你的 AI 助手 **12 个受安全围栏保护的确定性芯片工程工具**：
 
 ```json
 {
@@ -272,6 +301,9 @@ python3 backend/acs_server.py --host 127.0.0.1 --port 8765
 
 | MCP 工具名 | 核心用途 |
 | :--- | :--- |
+| `acs_scan_pdk_parasitic_route` | **V2.0** 四维扫描 PDK 目录/规则，自动分流直读 / 混合标定 / Test-Key 三路径 |
+| `acs_generate_testkey_coupon` | **V2.0** 一键生成 6 合 1 正交工艺标定版图（`.gds` + `.spice` + SKILL + Calibre xRC / StarRC 卡） |
+| `acs_build_verify_predict_pdk_db` | **V2.0** 反演统一工艺寄生数据库、跑强制精度验证门禁并执行任意网表/几何三档预测 |
 | `acs_predict_presim_parasitics` | 画版图前预测 `TYPICAL/RCMAX` 寄生、`(m, nf)` 拆指与导出 `pex_surrogate.scs` |
 | `acs_parse_spf_and_ablate` | 解析 StarRC `.spf` 计算 Dijkstra $R_{\text{eff}}$ 并一键生成 `C_ONLY / R_ONLY / NO_C_<NET>` |
 | `acs_classify_calibre_erc` | Calibre LVS/ERC 四分类（拦截真隐患 `SOFT_CONNECT / FLOATING_WELL`，过滤 Dummy） |
