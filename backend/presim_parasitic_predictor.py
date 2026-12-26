@@ -1166,7 +1166,7 @@ def calibrate_pdk_basis_from_spf(
             "parsed_c": nc,
             "routing_contamination_risk": contam_risk,
             "recommendation": (
-                "检出普通功能电路 .spf 存在布线耦合混叠风险，建议切至「🏗️ V2.0 三路建库 & 6合1 Test-Key」解耦纯工艺参数。"
+                "检出普通功能电路 .spf 存在布线耦合混叠风险，建议切至「🏗️ 新工艺建库 & 任意电路预测 (推荐 · Test-Key)」解耦纯工艺参数。"
                 if contam_risk == "HIGH" else ""
             ),
         },
