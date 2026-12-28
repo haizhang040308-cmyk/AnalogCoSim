@@ -3599,12 +3599,14 @@ def parse_arbitrary_spice_netlist(
                 "n1": nodes[0], "n2": nodes[1], "val": kv.get("l", master),
             })
 
-    # Pass 3: Role classification (RF_CORE vs NATIVE_BIAS_OR_LONGL vs MOS_CAP)
+    # Pass 3: Role classification (DUMMY_TIED vs MOS_CAP vs NATIVE_BIAS_OR_LONGL vs RF_CORE)
     diode_gate_nets = {d["g"] for d in devices if d["type"] == "mos" and d["d"] == d["g"] and d["g"].upper() not in supply_set}
     for d in devices:
         if d["type"] != "mos":
             continue
-        if d["d"] == d["s"]:
+        if d["d"].upper() in supply_set and d["g"].upper() in supply_set and d["s"].upper() in supply_set:
+            d["role"] = "DUMMY_TIED"
+        elif d["d"] == d["s"]:
             d["role"] = "MOS_CAP"
         elif d["is_thick_ox"] or d["l_nm"] > short_l_max_nm:
             d["role"] = "NATIVE_BIAS_OR_LONGL"
@@ -3623,7 +3625,8 @@ def parse_arbitrary_spice_netlist(
                 if nn.upper() not in supply_set:
                     net_fanout[nn].append({
                         "dev": d["name"], "kind": d["kind"], "term": tk.upper(),
-                        "w_um": d["w_um"], "wf_um": d["wf_um"], "role": d["role"],
+                        "w_um": d["w_um"], "wf_um": d["wf_um"], "l_nm": d["l_nm"],
+                        "gate_net": d["g"], "role": d["role"],
                     })
         else:
             for tk in ("n1", "n2"):
@@ -3771,9 +3774,24 @@ def predict_circuit_from_unified_db(
     est_active_area = max(12.0, tot_w_um * (0.45 + 1.8 * node_scale) + tot_pass_area * 1.6)
     cell_side_um = math.sqrt(est_active_area)
 
+    port_set_upper = {p.upper() for p in parsed_ckt["ports"]}
+    abutted_nets: set = set()
     net_rows: List[Dict[str, Any]] = []
     net_wire_params: Dict[str, Tuple[float, float, float, float, float]] = {}  # net -> (c_lo, c_hi, r_lo_25, r_hi_25, l_nom_um)
     for net_name, pins in sorted(parsed_ckt["net_fanout"].items()):
+        # Detect series-stacked shared-diffusion abutment (2 same-type MOS D/S sharing same gate & width -> 0 metal wire!)
+        is_abutted = False
+        if (net_name.upper() not in port_set_upper) and len(pins) == 2:
+            p0, p1 = pins[0], pins[1]
+            if (
+                p0["kind"] in ("nmos", "pmos") and p0["kind"] == p1["kind"]
+                and {p0["term"], p1["term"]} == {"D", "S"}
+                and p0.get("gate_net") and p0.get("gate_net") == p1.get("gate_net")
+                and abs(p0["w_um"] - p1["w_um"]) <= 0.05 * max(p0["w_um"], p1["w_um"], 0.1)
+            ):
+                is_abutted = True
+                abutted_nets.add(net_name)
+
         c_dev_loc = 0.0
         r_dev_25 = 0.0
         r_dev_t = 0.0
@@ -3783,12 +3801,14 @@ def predict_circuit_from_unified_db(
                 dl = dev_loc.get(p["kind"], {})
                 w_u = p["w_um"]
                 wf_u = p["wf_um"]
+                l_dev_nm = float(p.get("l_nm") or node_nm)
+                l_rg_scale = min(1.0, max(node_nm, 12.0) / max(l_dev_nm, node_nm, 12.0))
                 w_on_net += w_u
                 tc1_d = float(dl.get("tc1_per_c", 0.0018))
                 tc2_d = float(dl.get("tc2_per_c2", -3.5e-7))
                 if p["term"] == "G":
                     c_dev_loc += (float(dl.get("c_gd_ff_um", 0.14)) + float(dl.get("c_gs_ff_um", 0.16)) + float(dl.get("c_gb_ff_um", 0.02))) * w_u
-                    r25 = float(dl.get("k_rg_ohm_um", 400.0)) * (wf_u / max(w_u, 0.15)) * 0.25 * g_mult
+                    r25 = float(dl.get("k_rg_ohm_um", 400.0)) * (wf_u / max(w_u, 0.15)) * 0.25 * g_mult * l_rg_scale
                 elif p["term"] == "D":
                     c_dev_loc += (float(dl.get("c_gd_ff_um", 0.14)) + float(dl.get("c_ds_ff_um", 0.08)) + float(dl.get("c_db_ff_um", 0.12))) * w_u
                     r25 = float(dl.get("k_rd_ohm_um", 48.0)) / max(w_u, 0.15)
@@ -3803,18 +3823,30 @@ def predict_circuit_from_unified_db(
                 c_dev_loc += float((dev_loc.get("capacitor") or {}).get("c_bot_ff_um2", 0.15)) * float(p.get("area_um2", 8.0))
 
         fanout = max(len(pins), 1)
-        # Area- & width-coupled wire span estimator (replaces naive fanout-only linear scaling!)
-        w_term = 0.35 * math.sqrt(max(w_on_net, 1.0)) + 0.22 * cell_side_um
-        l_compact = round(max(2.5, (3.2 + 2.8 * max(fanout - 1, 0)) * node_scale + 0.45 * w_term), 1)
-        l_loose = round(max(l_compact * 2.2, (12.0 + 10.0 * max(fanout - 1, 0)) * node_scale + 1.35 * w_term), 1)
-        l_nom = round(l_compact + 0.35 * (l_loose - l_compact), 1)
-
-        c_wire_lo = round(c_per_um_compact * l_compact, 2)
-        c_wire_hi = round(c_per_um_loose * l_loose, 2)
-        r_wire_lo_25 = round(r_sq_25 * (l_compact / max(w_min * 1.5, 0.08)) + v1_r_25 * 0.5, 2)
-        r_wire_hi_25 = round(r_sq_25 * (l_loose / max(w_min, 0.08)) + v1_r_25 * 2.5, 2)
-        r_wire_lo_t = round(r_sq_t * (l_compact / max(w_min * 1.5, 0.08)) + v1_r_t * 0.5, 2)
-        r_wire_hi_t = round(r_sq_t * (l_loose / max(w_min, 0.08)) + v1_r_t * 2.5, 2)
+        if is_abutted:
+            # Shared-diffusion series stack: no metal wire, only small poly-to-diffusion fringe
+            c_dev_loc *= 0.14
+            r_dev_25 *= 0.45
+            r_dev_t *= 0.45
+            l_compact, l_loose, l_nom = 0.5, 1.5, 0.85
+            c_wire_lo = round(c_per_um_compact * l_compact, 2)
+            c_wire_hi = round(c_per_um_loose * l_loose, 2)
+            r_wire_lo_25 = round(r_sq_25 * (l_compact / max(w_min * 1.5, 0.08)), 2)
+            r_wire_hi_25 = round(r_sq_25 * (l_loose / max(w_min, 0.08)), 2)
+            r_wire_lo_t = round(r_sq_t * (l_compact / max(w_min * 1.5, 0.08)), 2)
+            r_wire_hi_t = round(r_sq_t * (l_loose / max(w_min, 0.08)), 2)
+        else:
+            # Area- & width-coupled wire span estimator (replaces naive fanout-only linear scaling!)
+            w_term = 0.35 * math.sqrt(max(w_on_net, 1.0)) + 0.22 * cell_side_um
+            l_compact = round(max(2.5, (3.2 + 2.8 * max(fanout - 1, 0)) * node_scale + 0.45 * w_term), 1)
+            l_loose = round(max(l_compact * 2.2, (12.0 + 10.0 * max(fanout - 1, 0)) * node_scale + 1.35 * w_term), 1)
+            l_nom = round(l_compact + 0.35 * (l_loose - l_compact), 1)
+            c_wire_lo = round(c_per_um_compact * l_compact, 2)
+            c_wire_hi = round(c_per_um_loose * l_loose, 2)
+            r_wire_lo_25 = round(r_sq_25 * (l_compact / max(w_min * 1.5, 0.08)) + v1_r_25 * 0.5, 2)
+            r_wire_hi_25 = round(r_sq_25 * (l_loose / max(w_min, 0.08)) + v1_r_25 * 2.5, 2)
+            r_wire_lo_t = round(r_sq_t * (l_compact / max(w_min * 1.5, 0.08)) + v1_r_t * 0.5, 2)
+            r_wire_hi_t = round(r_sq_t * (l_loose / max(w_min, 0.08)) + v1_r_t * 2.5, 2)
 
         c_low = round(c_dev_loc + c_wire_lo, 2)
         c_high = round(c_dev_loc + c_wire_hi, 2)
@@ -3827,6 +3859,7 @@ def predict_circuit_from_unified_db(
         net_rows.append({
             "net": net_name,
             "fanout": fanout,
+            "is_abutted": is_abutted,
             "c_device_local_ff": round(c_dev_loc, 2),
             "c_envelope_ff": [c_low, c_high],
             "r_envelope_25c_ohm": [r_low_25, r_high_25],
@@ -3835,23 +3868,26 @@ def predict_circuit_from_unified_db(
             "l_wire_ph": round(l_ph_um * l_nom, 2) if (include_inductance and l_nom >= 25.0) else 0.0,
         })
 
-    # Emit a DIRECTLY RUNNABLE wrapped Spectre subcircuit (true cross-terminal Cgd/Cgs/Cds,
-    # zero dangling net_int, exact tc1/tc2/tnom=25, auto CPE deduplication, and 5-corner params!)
+    # Emit a DIRECTLY RUNNABLE wrapped Spectre subcircuit (Spectre-25.1-verified syntax:
+    # subckt-scoped parameters, `model acs_r_tnom25 resistor tnom=25`, `*1e-15` scaling,
+    # true cross-terminal Cgd/Cgs/Cds, Cdiff, Rs, and Planar-vs-FinFET CPE deduplication!)
     cf_now = BEOL_CORNER_MATRIX[c_norm]
-    role_counts = {"RF_CORE": 0, "NATIVE_BIAS_OR_LONGL": 0, "MOS_CAP": 0, "PASSIVE_RES": 0, "PASSIVE_CAP": 0}
+    has_native_cpe_subckt = bool(str(arch.get("cpe_disable_flags") or "").strip())
+    role_counts = {"RF_CORE": 0, "NATIVE_BIAS_OR_LONGL": 0, "MOS_CAP": 0, "DUMMY_TIED": 0, "PASSIVE_RES": 0, "PASSIVE_CAP": 0}
     scs_lines = [
         "// ============================================================================",
-        f"// AnalogCoSim V2.1 — Runnable Layout- & Temperature-Aware Wrapper ({parsed_ckt['subckt']}_PEX_AWARE)",
+        f"// AnalogCoSim V2.3 — Runnable Layout- & Temperature-Aware Wrapper ({parsed_ckt['subckt']}_PEX_AWARE)",
         f"// Unified PDK DB: {(active_db.get('meta') or {}).get('pdk_id','')} | Corner={c_norm} ({(active_db.get('meta') or {}).get('corner_derivation','NATIVE')}) | Eval T={temp_c:.0f}C",
         f"// Arch={arch.get('arch','planar').upper()} | GateMode={'DOUBLE_GATE' if double_gate else 'SINGLE_GATE'} | CPE_Dedup={'ON' if apply_cpe_dedup else 'OFF'}",
-        "// 5-Corner Parametric Reference (relative to current DB corner):",
+        "// 5-Corner Parametric Reference (pass on XDUT instance, e.g. route_style=0.35 pex_r_scale=1.22 pex_c_scale=1.10):",
         "//   TYPICAL: pex_r_scale=1.00 pex_c_scale=1.00 | CMAX: r=0.90 c=1.20 | CMIN: r=1.12 c=0.82",
         "//   RCMAX  : pex_r_scale=1.22 pex_c_scale=1.10 | RCMIN: r=0.82 c=0.88",
-        "// All resistors carry physical tc1/tc2/tnom=25 for native Spectre PVT temperature sweeps!",
+        "// All resistors use model `acs_r_tnom25` (tnom=25) + physical tc1/tc2 for zero-warning Spectre PVT sweeps!",
         "// ============================================================================",
-        "parameters use_pdk_db=1 route_style=0.35 pex_r_scale=1.00 pex_c_scale=1.00",
+        "model acs_r_tnom25 resistor tnom=25",
         "",
         f"subckt {parsed_ckt['subckt']}_PEX_AWARE ({ports_str})",
+        "  parameters use_pdk_db=1 route_style=0.35 pex_r_scale=1.00 pex_c_scale=1.00",
     ]
 
     for d in devices:
@@ -3862,20 +3898,28 @@ def predict_circuit_from_unified_db(
             dl = dev_loc.get(d["kind"], {})
             tc1_d = float(dl.get("tc1_per_c", 0.0018))
             tc2_d = float(dl.get("tc2_per_c2", -3.5e-7))
-            if role == "NATIVE_BIAS_OR_LONGL":
+            if role == "DUMMY_TIED":
+                scs_lines.append(f"  // [DUMMY_TIED] {d['name']} (rail-tied dummy -> emit verbatim)")
+                scs_lines.append(f"  {d['name']} ({d['d']} {d['g']} {d['s']} {d['b']}) {d['master']} {d['raw_rest']}".rstrip())
+                continue
+            if role == "NATIVE_BIAS_OR_LONGL" and has_native_cpe_subckt:
                 scs_lines.append(f"  // [KEEP_NATIVE_CPE] {d['name']} ({d['master']} L={d['l_nm']}nm -> preserve PDK native CPE)")
                 scs_lines.append(f"  {d['name']} ({d['d']} {d['g']} {d['s']} {d['b']}) {d['master']} {d['raw_rest']}".rstrip())
                 continue
             w_u, wf_u = d["w_um"], d["wf_um"]
-            rg = max(0.05, float(dl.get("k_rg_ohm_um", 400.0)) * (wf_u / max(w_u, 0.15)) * 0.25 * g_mult)
+            l_rg_scale = min(1.0, max(node_nm, 12.0) / max(float(d.get("l_nm") or node_nm), node_nm, 12.0))
+            rg = max(0.05, float(dl.get("k_rg_ohm_um", 400.0)) * (wf_u / max(w_u, 0.15)) * 0.25 * g_mult * l_rg_scale)
             rd = max(0.05, float(dl.get("k_rd_ohm_um", 48.0)) / max(w_u, 0.15))
             rs = max(0.05, float(dl.get("k_rs_ohm_um", 48.0)) / max(w_u, 0.15))
-            cgd = float(dl.get("c_gd_ff_um", 0.14)) * w_u
-            cgs = float(dl.get("c_gs_ff_um", 0.16)) * w_u
-            cds = float(dl.get("c_ds_ff_um", 0.08)) * w_u
+            # Scale down external M1/M2 local capacitance on shared-diffusion abutted D/S terminals
+            d_abut = 0.14 if d["d"] in abutted_nets else 1.0
+            s_abut = 0.14 if d["s"] in abutted_nets else 1.0
+            cgd = float(dl.get("c_gd_ff_um", 0.14)) * w_u * d_abut
+            cgs = float(dl.get("c_gs_ff_um", 0.16)) * w_u * s_abut
+            cds = float(dl.get("c_ds_ff_um", 0.08)) * w_u * min(d_abut, s_abut)
             cgb = float(dl.get("c_gb_ff_um", 0.02)) * w_u
-            cdb = float(dl.get("c_db_ff_um", 0.12)) * w_u
-            csb = float(dl.get("c_sb_ff_um", 0.12)) * w_u
+            cdb = float(dl.get("c_db_ff_um", 0.12)) * w_u * d_abut
+            csb = float(dl.get("c_sb_ff_um", 0.12)) * w_u * s_abut
             di, gi, si = f"{safe_d}_di", f"{safe_d}_gi", f"{safe_d}_si"
             flag_str = f" {cpe_flags}" if (cpe_flags and cpe_flags not in d["raw_rest"]) else ""
             scs_lines.append(
@@ -3883,16 +3927,16 @@ def predict_circuit_from_unified_db(
                 + (f" nfin={d['nfin']}" if d["nfin"] else "") + ")"
             )
             scs_lines.append(f"  {d['name']} ({di} {gi} {si} {d['b']}) {d['master']} {d['raw_rest']}{flag_str}".rstrip())
-            scs_lines.append(f"  Rg_{safe_d} ({d['g']} {gi}) resistor r=max(1m, use_pdk_db*pex_r_scale*{rg:.3f}) tc1={tc1_d:.6f} tc2={tc2_d:.3e} tnom=25")
-            scs_lines.append(f"  Rd_{safe_d} ({di} {d['d']}) resistor r=max(1m, use_pdk_db*pex_r_scale*{rd:.3f}) tc1={tc1_d:.6f} tc2={tc2_d:.3e} tnom=25")
-            scs_lines.append(f"  Rs_{safe_d} ({si} {d['s']}) resistor r=max(1m, use_pdk_db*pex_r_scale*{rs:.3f}) tc1={tc1_d:.6f} tc2={tc2_d:.3e} tnom=25")
+            scs_lines.append(f"  Rg_{safe_d} ({d['g']} {gi}) acs_r_tnom25 r=max(1m, use_pdk_db*pex_r_scale*{rg:.3f}) tc1={tc1_d:.6f} tc2={tc2_d:.3e}")
+            scs_lines.append(f"  Rd_{safe_d} ({di} {d['d']}) acs_r_tnom25 r=max(1m, use_pdk_db*pex_r_scale*{rd:.3f}) tc1={tc1_d:.6f} tc2={tc2_d:.3e}")
+            scs_lines.append(f"  Rs_{safe_d} ({si} {d['s']}) acs_r_tnom25 r=max(1m, use_pdk_db*pex_r_scale*{rs:.3f}) tc1={tc1_d:.6f} tc2={tc2_d:.3e}")
             # True cross-terminal capacitances (preserves Miller amplification & high-freq zero/pole!)
-            scs_lines.append(f"  Cgd_{safe_d} ({gi} {di}) capacitor c=use_pdk_db*pex_c_scale*{cgd:.3f}f")
-            scs_lines.append(f"  Cgs_{safe_d} ({gi} {si}) capacitor c=use_pdk_db*pex_c_scale*{cgs:.3f}f")
-            scs_lines.append(f"  Cds_{safe_d} ({di} {si}) capacitor c=use_pdk_db*pex_c_scale*{cds:.3f}f")
-            scs_lines.append(f"  Cgb_{safe_d} ({gi} {d['b']}) capacitor c=use_pdk_db*pex_c_scale*{cgb:.3f}f")
-            scs_lines.append(f"  Cdb_{safe_d} ({di} {d['b']}) capacitor c=use_pdk_db*pex_c_scale*{cdb:.3f}f")
-            scs_lines.append(f"  Csb_{safe_d} ({si} {d['b']}) capacitor c=use_pdk_db*pex_c_scale*{csb:.3f}f")
+            scs_lines.append(f"  Cgd_{safe_d} ({gi} {di}) capacitor c=use_pdk_db*pex_c_scale*{cgd:.3f}*1e-15")
+            scs_lines.append(f"  Cgs_{safe_d} ({gi} {si}) capacitor c=use_pdk_db*pex_c_scale*{cgs:.3f}*1e-15")
+            scs_lines.append(f"  Cds_{safe_d} ({di} {si}) capacitor c=use_pdk_db*pex_c_scale*{cds:.3f}*1e-15")
+            scs_lines.append(f"  Cgb_{safe_d} ({gi} {d['b']}) capacitor c=use_pdk_db*pex_c_scale*{cgb:.3f}*1e-15")
+            scs_lines.append(f"  Cdb_{safe_d} ({di} {d['b']}) capacitor c=use_pdk_db*pex_c_scale*{cdb:.3f}*1e-15")
+            scs_lines.append(f"  Csb_{safe_d} ({si} {d['b']}) capacitor c=use_pdk_db*pex_c_scale*{csb:.3f}*1e-15")
         elif d["type"] == "res":
             role_counts["PASSIVE_RES"] += 1
             r_dl = dev_loc.get("resistor") or {}
@@ -3906,9 +3950,9 @@ def predict_circuit_from_unified_db(
                 scs_lines.append(f"  {d['name']} ({ri} {d['n2']} {d['n_sub']}) {d['master']} {d['raw_rest']}{rflag}".rstrip())
             else:
                 scs_lines.append(f"  {d['name']} ({ri} {d['n2']}) resistor r={d['val']}")
-            scs_lines.append(f"  Rhead_{safe_d} ({d['n1']} {ri}) resistor r=max(1m, use_pdk_db*pex_r_scale*{r_head:.3f}) tc1={tc1_r:.6f} tc2={tc2_r:.3e} tnom=25")
-            scs_lines.append(f"  Cr1_{safe_d} ({d['n1']} {d['n_sub']}) capacitor c=use_pdk_db*pex_c_scale*{c_sub:.3f}f")
-            scs_lines.append(f"  Cr2_{safe_d} ({d['n2']} {d['n_sub']}) capacitor c=use_pdk_db*pex_c_scale*{c_sub:.3f}f")
+            scs_lines.append(f"  Rhead_{safe_d} ({d['n1']} {ri}) acs_r_tnom25 r=max(1m, use_pdk_db*pex_r_scale*{r_head:.3f}) tc1={tc1_r:.6f} tc2={tc2_r:.3e}")
+            scs_lines.append(f"  Cr1_{safe_d} ({d['n1']} {d['n_sub']}) capacitor c=use_pdk_db*pex_c_scale*{c_sub:.3f}*1e-15")
+            scs_lines.append(f"  Cr2_{safe_d} ({d['n2']} {d['n_sub']}) capacitor c=use_pdk_db*pex_c_scale*{c_sub:.3f}*1e-15")
         elif d["type"] == "cap":
             role_counts["PASSIVE_CAP"] += 1
             c_dl = dev_loc.get("capacitor") or {}
@@ -3916,9 +3960,9 @@ def predict_circuit_from_unified_db(
             c_bot = float(c_dl.get("c_bot_ff_um2", 0.15)) * float(d.get("area_um2", 8.0))
             tc1_c = float(c_dl.get("tc1_per_c", 0.0028))
             ci = f"{safe_d}_ci"
-            scs_lines.append(f"  Rlead_{safe_d} ({d['n1']} {ci}) resistor r=max(1m, use_pdk_db*pex_r_scale*{r_lead:.3f}) tc1={tc1_c:.6f} tnom=25")
+            scs_lines.append(f"  Rlead_{safe_d} ({d['n1']} {ci}) acs_r_tnom25 r=max(1m, use_pdk_db*pex_r_scale*{r_lead:.3f}) tc1={tc1_c:.6f}")
             scs_lines.append(f"  {d['name']} ({ci} {d['n2']}) {d['master']} {d['raw_rest']}".rstrip())
-            scs_lines.append(f"  Cbot_{safe_d} ({d['n2']} {d['n_sub']}) capacitor c=use_pdk_db*pex_c_scale*{c_bot:.3f}f")
+            scs_lines.append(f"  Cbot_{safe_d} ({d['n2']} {d['n_sub']}) capacitor c=use_pdk_db*pex_c_scale*{c_bot:.3f}*1e-15")
         elif d["type"] == "ind":
             scs_lines.append(f"  {d['name']} ({d['n1']} {d['n2']}) {d['master']} {d['raw_rest']}".rstrip())
 
@@ -3927,7 +3971,7 @@ def predict_circuit_from_unified_db(
     for net_name, (cw_lo, cw_hi, rw_lo, rw_hi, l_nom) in sorted(net_wire_params.items()):
         safe_n = re.sub(r"[^A-Za-z0-9_]", "_", net_name)
         dcw = round(max(0.0, cw_hi - cw_lo), 2)
-        scs_lines.append(f"  Cwire_{safe_n} ({net_name} {default_gnd}) capacitor c=use_pdk_db*pex_c_scale*({cw_lo:.2f}+route_style*{dcw:.2f})f")
+        scs_lines.append(f"  Cwire_{safe_n} ({net_name} {default_gnd}) capacitor c=use_pdk_db*pex_c_scale*({cw_lo:.2f}+route_style*{dcw:.2f})*1e-15")
         if include_inductance and l_nom >= 25.0:
             l_est = round(l_ph_um * l_nom, 2)
             scs_lines.append(f"  // Long trace (~{l_nom}um): estimated self-inductance L_wire ~ {l_est}pH ({mid_layer}, tc1={tc1_m:.4f}/C)")
@@ -3938,7 +3982,7 @@ def predict_circuit_from_unified_db(
             sn = re.sub(r"[^A-Za-z0-9_]", "_", f"{np_n}_{nn_n}")
             l_ref = net_wire_params.get(np_n, (0, 0, 0, 0, 12.0))[4]
             c_diff_ff = round(max(0.25, 0.30 * float(mid_m.get("c_lat_a_ff_um", 0.09)) * l_ref), 2)
-            scs_lines.append(f"  Cdiff_{sn} ({np_n} {nn_n}) capacitor c=use_pdk_db*pex_c_scale*({c_diff_ff:.2f}*(0.6+route_style*0.8))f")
+            scs_lines.append(f"  Cdiff_{sn} ({np_n} {nn_n}) capacitor c=use_pdk_db*pex_c_scale*({c_diff_ff:.2f}*(0.6+route_style*0.8))*1e-15")
 
     scs_lines.append(f"ends {parsed_ckt['subckt']}_PEX_AWARE")
     scs_lines.append("")

@@ -941,6 +941,28 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
         self.assertEqual(_layer_pair_from_profile(prof, "VIA1", (0, 0)), (17, 0))
         self.assertEqual(_layer_pair_from_profile(prof, "PO", (0, 0)), (13, 0))
 
+        # 5. V2.3.1 Spectre-25.1-verified syntax & physics regression:
+        #    no `)f` suffix, model acs_r_tnom25 resistor tnom=25, subckt-scoped parameters,
+        #    DUMMY_TIED verbatim, series-stacked abutment detection, and L_min/L_dev Rg scaling
+        from backend.pdk_parasitic_db import predict_circuit_from_unified_db
+        stack_ckt = "\n".join([
+            "subckt STACK_TEST AVDD AVSS VIN VO",
+            "  MDMY (AVSS AVSS AVSS AVSS) nch l=2u w=8u m=2",
+            "  M_TOP (VO VIN n_mid AVSS) nch l=4u w=6u m=1",
+            "  M_BOT (n_mid VIN AVSS AVSS) nch l=4u w=6u m=1",
+            "ends STACK_TEST",
+        ])
+        p_st = predict_circuit_from_unified_db(r_as["db"], mode="SCHEMATIC_ONLY", spice_netlist=stack_ckt)
+        scs = p_st["surrogate_scs"]
+        self.assertNotRegex(scs, r"\)f\b")  # fatal Spectre SFE-874 regression guard
+        self.assertIn("model acs_r_tnom25 resistor tnom=25", scs)
+        self.assertIn("  parameters use_pdk_db=1 route_style=0.35", scs)
+        self.assertIn("[DUMMY_TIED] MDMY", scs)
+        self.assertIn("Cgd_M_TOP", scs)  # Planar non-CPE long-L active device MUST keep local metal C!
+        n_mid_row = next(n for n in p_st["nets"] if n["net"] == "n_mid")
+        self.assertTrue(n_mid_row["is_abutted"])
+        self.assertLess(n_mid_row["c_envelope_ff"][0], 1.5)  # abutted shared diffusion, NOT 6+ fF!
+
     def test_16_repro_scripts_and_standalone_snapshot(self):
         for script in (CASE1_DIR / "run_case1_repro.py", CASE2_DIR / "run_case2_repro.py"):
             r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=15)
