@@ -1681,11 +1681,11 @@
 
 <!-- Interactive Pre-Sim Parasitic & Iso-Width (m, nf) Lab Modal (Stage 1: Zero-Extraction Foresight!) -->
 <div class="modal-bg" id="presimModal" onclick="if(event.target===this) closePresimLabModal()">
-  <div class="modal-box" style="width:min(960px,96vw);max-height:92vh;overflow-y:auto;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+  <div class="modal-box" style="width:min(1080px,96vw);max-height:92vh;overflow-y:auto;overflow-x:hidden;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
       <div>
-        <div style="font-weight:800;font-size:15px;color:#fde68a;">⚡ 前仿即见后仿试算台 · V2.0 三路 PDK 建库 &amp; 几何解耦预测</div>
-        <div style="font-size:11px;color:#94a3b8;">支持三路自适应 PDK 建库（直读/混合/6合1正交Test-Key）、强制精度门禁与三档几何解耦预测（任意 SPICE 网表 / 画布预布线 / 版图几何复算）</div>
+        <div style="font-weight:800;font-size:15px;color:#fde68a;">⚡ 前仿即见后仿试算台 · V2.3.1 三路 PDK 建库 &amp; 几何解耦预测</div>
+        <div style="font-size:11px;color:#94a3b8;">原生直读 7 类规则（EMX .proc / Assura / Calibre xRC / Quantus .ict / iRCX / ITF）+ 6合1 正交 Test-Key + 5 角温漂 + Spectre 零报错可运行子电路</div>
       </div>
       <div style="display:flex;gap:6px;">
         <button class="btn btn-green" onclick="runAutoTightenAndEstimate()">🧲 联动画布 Auto 收紧</button>
@@ -1698,8 +1698,8 @@
       <button class="btn" id="psTabBtnTransfer" style="border-color:#a855f7;color:#e9d5ff;" onclick="switchPresimTab('transfer')">📊 28nm 1-Shot 实测案例 (M0→T5 历史对照)</button>
     </div>
     <div id="presimTightenBanner" style="display:none;padding:7px 10px;border-radius:7px;background:rgba(21,128,61,0.22);border:1px solid #22c55e;color:#bbf7d0;font-size:11.5px;margin-bottom:8px;"></div>
-    <div id="psTabSingle" style="display:grid;grid-template-columns:1fr 1.15fr;gap:12px;">
-      <div class="card" style="margin:0;">
+    <div id="psTabSingle" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:12px;width:100%;">
+      <div class="card" style="margin:0;min-width:0;">
         <div class="card-title"><span>STEP 1 · 调整前仿几何与等积拆指预期</span></div>
         <div class="field" style="margin-bottom:8px;">
           <label>关键网络名 &amp; 工艺模板</label>
@@ -1733,7 +1733,7 @@
         <div id="ps_advice" style="padding:8px 10px;border-radius:7px;background:rgba(245,158,11,0.14);border-left:3px solid #f59e0b;font-size:11px;color:#fde68a;line-height:1.5;">计算中...</div>
       </div>
 
-      <div class="card" style="margin:0;">
+      <div class="card" style="margin:0;min-width:0;">
         <div class="card-title"><span>STEP 2 · RCMAX 寄生预测与开关代理网表</span></div>
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;">
           <div style="background:#0a1222;border:1px solid #263a5e;border-radius:6px;padding:6px;text-align:center;">
@@ -1757,7 +1757,7 @@
         <pre id="ps_scs_out" style="background:#060b16;border:1px solid #253658;border-radius:6px;padding:7px;font-size:10.5px;color:#e2e8f0;max-height:155px;overflow:auto;margin:0;white-space:pre;"></pre>
       </div>
     </div>
-    <div id="psTabTransfer" style="display:none;grid-template-columns:1fr 1.18fr;gap:12px;">
+    <div id="psTabTransfer" style="display:none;grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);gap:12px;width:100%;">
       <div style="grid-column:1/-1;padding:6px 10px;border-radius:6px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.45);color:#bbf7d0;font-size:11px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
         <span>💡 本页用于查看 <b>28nm 同风格高速双柱 1-Shot 实测对照（M0→T5）</b>。如需迁移到<b>新工艺</b>或预测<b>全新异构电路</b>，请使用 6 合 1 正交 Test-Key 流程以避免布线混叠。</span>
         <button class="btn btn-green" style="padding:2px 9px;font-size:10.5px;" onclick="switchPresimTab('v2db')">→ 切到新工艺建库 (Test-Key)</button>
@@ -1802,12 +1802,12 @@
     </div>
 
     <!-- V2.0 Three-Path PDK Parasitic DB + 6-in-1 Orthogonal Test-Key + Decoupled 3-Mode Predictor -->
-    <div id="psTabV2Db" style="display:none;grid-template-columns:1fr 1.12fr;gap:12px;">
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        <div class="card" style="margin:0;border-color:rgba(16,185,129,0.45);">
+    <div id="psTabV2Db" style="display:none;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:12px;width:100%;">
+      <div style="display:flex;flex-direction:column;gap:8px;min-width:0;">
+        <div class="card" style="margin:0;min-width:0;border-color:rgba(16,185,129,0.45);">
           <div class="card-title"><span>STEP 1 · 三路自适应 PDK 扫描建库（4 维判别）</span></div>
-          <div style="display:flex;gap:6px;margin-bottom:6px;">
-            <select id="v2ScanPreset" class="mini-sel" style="flex:1;" onchange="onV2PresetChange()">
+          <div style="display:flex;gap:6px;margin-bottom:6px;min-width:0;">
+            <select id="v2ScanPreset" class="mini-sel" style="flex:1;min-width:0;max-width:100%;" onchange="onV2PresetChange()">
               <option value="demo_180nm_itf_hybrid" selected>示例 A · 180nm 明文 ITF（含 CRT1 温漂 · 路径 2 混合标定）</option>
               <option value="demo_180nm_readable_full">示例 B · 180nm 全可读规则表（6/6 域 → 路径 1 直读解析）</option>
               <option value="demo_180nm_emx_proc">示例 C · 180nm 明文 EMX .proc（width 表 + dtemp 温漂 → 路径 2）</option>
@@ -1821,18 +1821,21 @@
             <button class="btn btn-green" style="padding:3px 10px;font-size:11px;" onclick="runV2ScanSources()">🔍 扫描解析</button>
           </div>
           <div style="background:#070e1d;border:1px solid #1e3354;border-radius:6px;padding:6px 7px;margin-bottom:6px;font-size:10px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;color:#93c5fd;font-weight:700;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:4px;color:#93c5fd;font-weight:700;flex-wrap:wrap;">
               <span>🧲 手动指定 EMX .proc / 规则文件 / LayerMap（防多套金属栈串台）</span>
-              <label class="btn" style="padding:1px 7px;font-size:10px;border-color:#38bdf8;color:#bae6fd;cursor:pointer;margin:0;">
-                📂 本地选文件(.proc/.itf/.ircx/rules/procfile/.map/.s2p)
-                <input type="file" id="v2LocalFilePicker" multiple style="display:none;" onchange="onV2LocalFilesPicked(this)" />
-              </label>
+              <span style="display:flex;gap:4px;align-items:center;">
+                <label class="btn" style="padding:1px 7px;font-size:10px;border-color:#38bdf8;color:#bae6fd;cursor:pointer;margin:0;">
+                  📂 本地选文件(.proc/.itf/.ircx/rules/procfile/.map/.s2p)
+                  <input type="file" id="v2LocalFilePicker" multiple style="display:none;" onchange="onV2LocalFilesPicked(this)" />
+                </label>
+                <button class="btn" style="padding:1px 6px;font-size:10px;border-color:#475569;color:#cbd5e1;" onclick="clearV2ManualInputs()" title="清空手动填写的路径与已选本地文件">✕ 清空</button>
+              </span>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
-              <input type="text" id="v2EmxProcInput" placeholder="主 EMX .proc 路径（明文直读 / 加密自动绑标定脚本）" style="font-size:10px;padding:3px 6px;" />
-              <input type="text" id="v2EmxProc2Input" placeholder="可选：第二角 EMX .proc（如 RCMAX）" style="font-size:10px;padding:3px 6px;" />
-              <input type="text" id="v2RuleFileInput" placeholder="可选：单份 .itf/.ircx/.ict/procfile/rules 路径" style="font-size:10px;padding:3px 6px;" />
-              <input type="text" id="v2LayermapInput" placeholder="可选：目标 PDK .map / .layermap 路径" style="font-size:10px;padding:3px 6px;" />
+              <input type="text" id="v2EmxProcInput" placeholder="主 EMX .proc 路径（明文直读 / 加密自动绑标定脚本）" style="font-size:10px;padding:3px 6px;" oninput="onV2ManualInput()" />
+              <input type="text" id="v2EmxProc2Input" placeholder="可选：第二角 EMX .proc（如 RCMAX）" style="font-size:10px;padding:3px 6px;" oninput="onV2ManualInput()" />
+              <input type="text" id="v2RuleFileInput" placeholder="可选：单份 .itf/.ircx/.ict/procfile/rules 路径" style="font-size:10px;padding:3px 6px;" oninput="onV2ManualInput()" />
+              <input type="text" id="v2LayermapInput" placeholder="可选：目标 PDK .map / .layermap 路径" style="font-size:10px;padding:3px 6px;" oninput="onV2ManualInput()" />
             </div>
             <div id="v2PickedFilesHint" style="margin-top:3px;color:#86efac;font-size:9.8px;"></div>
           </div>
@@ -1843,7 +1846,7 @@
           <div id="v2ScanResultBox" style="background:#0a1222;border:1px solid #263a5e;border-radius:6px;padding:7px 9px;font-size:10.5px;color:#cbd5e1;line-height:1.5;">点击「🔍 扫描路由」自动判别：是否加密 · 文件格式 · 6 域覆盖率 · 规则可解释性。</div>
         </div>
 
-        <div class="card" style="margin:0;border-color:rgba(56,189,248,0.45);">
+        <div class="card" style="margin:0;min-width:0;border-color:rgba(56,189,248,0.45);">
           <div class="card-title"><span>STEP 2 · 6 合 1 正交 Test-Key 套件 &amp; 双引擎 .spf 反演</span></div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;">
             <button class="btn" style="border-color:#38bdf8;color:#bae6fd;padding:3px 8px;font-size:10.5px;" onclick="runV2GenerateTestkey(false)">📐 生成 6合1 Test-Key</button>
@@ -1859,29 +1862,29 @@
         </div>
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        <div class="card" style="margin:0;border-color:rgba(245,158,11,0.45);">
-          <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
+      <div style="display:flex;flex-direction:column;gap:8px;min-width:0;">
+        <div class="card" style="margin:0;min-width:0;border-color:rgba(245,158,11,0.45);">
+          <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <span>STEP 3 · 强制精度验证门禁（入库前验收）</span>
-            <button class="btn" style="border-color:#f59e0b;color:#fde68a;padding:2px 8px;font-size:10.5px;" onclick="runV2VerifyDb()">✅ 运行精度验证</button>
+            <button class="btn" style="border-color:#f59e0b;color:#fde68a;padding:2px 8px;font-size:10.5px;flex-shrink:0;" onclick="runV2VerifyDb()">✅ 运行精度验证</button>
           </div>
-          <div id="v2VerifyBox" style="background:#0a1222;border:1px solid #263a5e;border-radius:6px;padding:7px 9px;font-size:10.5px;color:#cbd5e1;line-height:1.5;">待验证：对统一工艺数据库执行参考 .spf 回代复核（PASS ≤10% / WARN 10–20% / &gt;20% 自动提示降级重标）。</div>
+          <div id="v2VerifyBox" style="background:#0a1222;border:1px solid #263a5e;border-radius:6px;padding:7px 9px;font-size:10.5px;color:#cbd5e1;line-height:1.5;overflow-x:auto;">待验证：对统一工艺数据库执行参考 .spf 回代复核（PASS ≤10% / WARN 10–20% / &gt;20% 自动提示降级重标）。</div>
         </div>
 
-        <div class="card" style="margin:0;border-color:rgba(168,85,247,0.45);">
+        <div class="card" style="margin:0;min-width:0;border-color:rgba(168,85,247,0.45);">
           <div class="card-title"><span>STEP 4 · 三档几何解耦 + 5 角温漂预测（Φ_PDK(Corner, T) ⊗ G_Layout）</span></div>
-          <div style="display:flex;gap:6px;margin-bottom:5px;">
-            <select id="v2PredictMode" class="mini-sel" style="flex:1;" onchange="runV2Predict()">
+          <div style="display:flex;gap:6px;margin-bottom:5px;min-width:0;">
+            <select id="v2PredictMode" class="mini-sel" style="flex:1;min-width:0;max-width:100%;" onchange="runV2Predict()">
               <option value="SCHEMATIC_ONLY" selected>模式 1 · 任意 SPICE/Spectre 网表（跨端子 Cgd/Cgs/Cds + 温漂可运行子电路）</option>
               <option value="FLOORPLAN_PREROUTE">模式 2 · 当前画布 Floorplan 虚拟预布线 × 统一库</option>
               <option value="LAYOUT_GEOMETRY_FAST_CALC">模式 3 · 实际版图几何段/间距/过孔秒级复算</option>
             </select>
-            <button class="btn btn-green" style="padding:3px 9px;font-size:10.5px;" onclick="runV2Predict()">🚀 预测</button>
-            <button class="btn" style="padding:3px 7px;font-size:10.5px;" onclick="copyV2Scs()">📋 .scs</button>
+            <button class="btn btn-green" style="padding:3px 9px;font-size:10.5px;flex-shrink:0;" onclick="runV2Predict()">🚀 预测</button>
+            <button class="btn" style="padding:3px 7px;font-size:10.5px;flex-shrink:0;" onclick="copyV2Scs()">📋 .scs</button>
           </div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:5px;font-size:10px;color:#cbd5e1;">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:5px;font-size:10px;color:#cbd5e1;min-width:0;">
             <span>工艺角</span>
-            <select id="v2CornerSel" class="mini-sel" style="width:128px;" onchange="runV2Predict()">
+            <select id="v2CornerSel" class="mini-sel" style="width:120px;" onchange="runV2Predict()">
               <option value="TYPICAL" selected>TYPICAL (基准)</option>
               <option value="RCMAX">RCMAX (R↑ C↑)</option>
               <option value="CMAX">CMAX (C↑ R↓)</option>
@@ -1889,7 +1892,7 @@
               <option value="RCMIN">RCMIN (R↓ C↓)</option>
             </select>
             <span>温度</span>
-            <select id="v2TempSel" class="mini-sel" style="width:76px;" onchange="runV2Predict()">
+            <select id="v2TempSel" class="mini-sel" style="width:70px;" onchange="runV2Predict()">
               <option value="-40">-40°C</option>
               <option value="0">0°C</option>
               <option value="25" selected>25°C</option>
@@ -1899,10 +1902,11 @@
             </select>
             <label style="display:flex;align-items:center;gap:3px;cursor:pointer;"><input type="checkbox" id="v2DblGateChk" checked onchange="runV2Predict()" />双边栅</label>
             <label style="display:flex;align-items:center;gap:3px;cursor:pointer;"><input type="checkbox" id="v2CpeDedupChk" checked onchange="runV2Predict()" />CPE防双计</label>
-            <select id="v2NetlistPreset" class="mini-sel" style="flex:1;min-width:140px;" onchange="onV2NetlistPresetChange()">
+            <select id="v2NetlistPreset" class="mini-sel" style="flex:1 1 180px;min-width:0;max-width:100%;" onchange="onV2NetlistPresetChange()">
               <option value="demo_180nm_ota" selected>模板 1 · 180nm 电流复用 OTA (SPICE)</option>
-              <option value="demo_28nm_ch">模板 2 · 28nm 差分 Cherry-Hooper (Spectre XM*)</option>
-              <option value="demo_12nm_inv_tia">模板 3 · 12nm 反相器 TIA (FinFET nfin=4)</option>
+              <option value="demo_180nm_folded_cascode">模板 2 · 180nm 折叠共源共栅运放 (Spectre multi= + 共扩散 + Dummy)</option>
+              <option value="demo_28nm_ch">模板 3 · 28nm 差分 Cherry-Hooper (Spectre XM*)</option>
+              <option value="demo_12nm_inv_tia">模板 4 · 12nm 反相器 TIA (FinFET nfin=4)</option>
             </select>
           </div>
           <textarea id="v2SpiceInput" rows="4" style="width:100%;background:#060b16;color:#d8b4fe;border:1px solid #334155;border-radius:6px;padding:5px;font-size:10px;font-family:var(--mono);margin-bottom:6px;">* 180nm Current-Reuse OTA Subcircuit
@@ -1913,8 +1917,8 @@ MP_INP OUTP  INP NET12 VDD pch w=36u l=0.18u nf=18
 MP_INN OUTN  INN NET13 VDD pch w=36u l=0.18u nf=18
 MN_TAIL VTAIL VBIAS VSS VSS nch w=40u l=0.36u nf=16
 .ends DEMO_CR_OTA</textarea>
-          <div id="v2PredictTable" style="background:#0a1222;border:1px solid #263a5e;border-radius:6px;padding:7px 9px;font-size:10.5px;color:#e2e8f0;line-height:1.45;max-height:140px;overflow:auto;margin-bottom:6px;"></div>
-          <pre id="v2PredictScs" style="background:#060b16;border:1px solid #253658;border-radius:6px;padding:6px;font-size:9.8px;color:#86efac;max-height:110px;overflow:auto;margin:0;white-space:pre;"></pre>
+          <div id="v2PredictTable" style="background:#0a1222;border:1px solid #263a5e;border-radius:6px;padding:7px 9px;font-size:10.5px;color:#e2e8f0;line-height:1.45;max-height:145px;overflow:auto;margin-bottom:6px;max-width:100%;"></div>
+          <pre id="v2PredictScs" style="background:#060b16;border:1px solid #253658;border-radius:6px;padding:6px;font-size:9.8px;color:#86efac;max-height:115px;overflow:auto;margin:0;white-space:pre;max-width:100%;"></pre>
         </div>
       </div>
     </div>
@@ -2044,13 +2048,36 @@ function offlineRoute(method, url, body) {
   if (path === "/api/supervisor/sync_bus") return B.supervisor || { ok: true };
   if (path === "/api/assistant/ask") {
     const q = String((body && body.question) || "");
+    const ql = q.toLowerCase();
     const sup = B.supervisor || {};
     const drifts = sup.drifts || [];
-    return {
-      ok: true, mode: "OFFLINE_SNAPSHOT",
-      answer_md: `当前处于离线快照模式（只读咨询）。\n- 检测到总线漂移告警：${drifts.length} 条\n- 您的提问：「${q}」\n提示：启动本地 acs_server.py 后，小助手即可代办同步总线、触发门禁审计、修改模块权限与推送微信。`,
-      proposed_actions: [],
-    };
+    const actions = [];
+    let ans = "";
+    if (ql.includes("新工艺") || ql.includes("test-key") || ql.includes("emx") || ql.includes("三路") || ql.includes("v2.3") || ql.includes("温漂") || ql.includes("180nm")) {
+      ans = "### 🏗️ V2.3.1 三路 PDK 建库 + 7 类原生规则直读 + 6 合 1 正交 Test-Key\n" +
+        "- **7 类规则原生直读**：支持 `EMX .proc`、`Assura procfile+p2lvsfile`、`Calibre xRC rules`、`Quantus .ict`、`.ircx`、`.itf` 与 RC 表，自动拦截 `#beginHide / use_encryption` 半加密文件。\n" +
+        "- **180nm 实测闭环**：零版图输入的 42-MOS 折叠共源共栅运放在 6 组负载×温度（`10/50/200 fF × 25/110°C`）Spectre `APS conservative` 下 `f_-3dB` 误差 `-0.34% ~ -0.01%`、`GBW` 误差 `-0.89% ~ -0.49%`；反例拿比较器 1-Shot 跨模块反提会先亮红灯告警（强推误差 `421.3%`）。\n" +
+        "- 点击下方按钮可直接打开工作台试玩（离线快照也支持切换 8 组工艺示例、5 角温漂与 4 套网表模板）。";
+      actions.push({ action_id: "off_v2db", type: "ui_navigate", risk: "READ_ONLY", label: "🏗️ 打开 V2.3.1 新工艺建库 & 任意电路预测台", params: { modal: "presim", presim_tab: "v2db" } });
+    } else if (ql.includes("电感") || ql.includes("t-coil") || ql.includes("线圈")) {
+      ans = "### 🧲 阶段 5 · 同画布 2.5D 电感小程序\n- 支持 4 步逐层预演（开槽地屏蔽 → 底层穿桥 → 0-nm 多过孔 → 顶层八角主线圈），点击「📥 一键并回主画布」可实时落片并刷新全片磁耦合（支持 `Ctrl+Z` 撤回）。";
+      actions.push({ action_id: "off_tcoil", type: "ui_navigate", risk: "READ_ONLY", label: "🧲 切换到同画布电感 / T-Coil 面板", params: { tab: "tcoil" } });
+    } else if (ql.includes("偏好") || ql.includes("底线") || ql.includes("四阶段") || ql.includes("向导")) {
+      ans = "### 🚀 四阶段人机协同闭环向导（离线快照可交互体验）\n" +
+        "- **阶段 1**：点「⚡ 前仿试算台」拖滑块或切到「🏗️ 新工艺建库」跑 V2.3.1 三路建库与 5 角温漂预测；\n" +
+        "- **阶段 2–3**：右侧「🤖 AI审批」勾选电路偏好与五条物理底线，左侧按模块放权；\n" +
+        "- **阶段 4–5**：「🔥 全套RCC」看 X 光与 11 颗开关代理压缩，「🧲 电感/T-Coil」一键并回主画布，「🛡️ 监理」体验 30 秒假后仿拦截演示。";
+      actions.push(
+        { action_id: "off_v2db2", type: "ui_navigate", risk: "READ_ONLY", label: "🏗️ 打开 V2.3.1 新工艺建库试算台", params: { modal: "presim", presim_tab: "v2db" } },
+        { action_id: "off_gate", type: "ui_navigate", risk: "READ_ONLY", label: "🛡️ 切换到监理面板（30 秒互动演示）", params: { tab: "gate" } }
+      );
+    } else if (ql.includes("护环") || ql.includes("guard")) {
+      ans = "### 🛡️ 为什么要加两层 Guard Ring（内 PGR + 外 NGR）？\n- 内圈 PGR 接干净 VSS 锁死本地衬底电位、吸收空穴；外圈 NGR（N-Well 接 VDD）形成反偏隔离沟吸收外部注入少数载流子防 Latch-up，同时规范阱边界消除 WPE 失配。";
+    } else {
+      ans = `当前处于离线快照模式（支持全部只读预览、V2.3.1 8 组工艺示例、2.5D 电感并回与 30 秒监理演示）。\n- 总线漂移告警：${drifts.length} 条\n- 您的提问：「${q}」\n提示：本地启动 \`acs_server.py\` 后，小助手还可直连 SSH 服务器、导出二进制 Test-Key GDS 并执行确认写操作。`;
+      actions.push({ action_id: "off_v2db3", type: "ui_navigate", risk: "READ_ONLY", label: "🏗️ 打开 V2.3.1 新工艺建库工作台", params: { modal: "presim", presim_tab: "v2db" } });
+    }
+    return { ok: true, mode: "OFFLINE_SNAPSHOT", answer_md: ans, proposed_actions: actions };
   }
   if (path === "/api/pdks") return B.pdks;
   if (path === "/api/servers") {
@@ -2174,7 +2201,20 @@ function offlineRoute(method, url, body) {
     };
   }
   if (path === "/api/pdk/v2/scan_sources") {
-    const preset = String((body && body.preset) || "demo_180nm_itf_hybrid");
+    let preset = String((body && body.preset) || "").trim();
+    const rawTxt = String((body && body.rule_text) || "") + "\n" + Object.values((body && body.inline_files) || {}).join("\n");
+    const emxP = String((body && body.emx_proc_path) || "").trim();
+    if (!preset && (rawTxt.trim() || emxP)) {
+      const up = rawTxt.toUpperCase();
+      if (up.includes("#BEGINHIDE") || up.includes("USE_ENCRYPTION") || up.includes("ENCRYPTED")) preset = "demo_12nm_partial_hide_itf";
+      else if (up.includes("RESISTANCE SHEET") && (up.includes("CAPACITANCE INTRINSIC") || up.includes("CAPACITANCE ORDER"))) preset = "demo_180nm_calibre_xrc";
+      else if ((up.includes("DEPOSITION") && up.includes("ENDDEPOSITION")) || (up.includes("PRO_LAYER=") && up.includes("SHEET_RES="))) preset = "demo_180nm_assura_pair";
+      else if (emxP || (up.includes("ASSUME ") && up.includes("CONDUCTOR"))) preset = "demo_180nm_emx_proc";
+      else if (up.includes("SECTION[RC SPICE") || up.includes("[DECLARATION]")) preset = "demo_180nm_ircx_rcmax";
+      else if (up.includes("DEVICE_LOCAL")) preset = "demo_180nm_readable_full";
+      else preset = "demo_180nm_itf_hybrid";
+    }
+    if (!preset) preset = "demo_180nm_itf_hybrid";
     if (preset === "demo_180nm_readable_full") {
       return {
         ok: true, pdk_id: "180nm", corner: "TYPICAL", route: "DIRECT_PARSE",
@@ -2309,15 +2349,31 @@ function offlineRoute(method, url, body) {
         summary: `模式 2（画布 Floorplan HPWL 预布线 · ${cor} @ ${tc}°C）：基于当前画布模块坐标实时估算。`,
       };
     }
+    const spTxt = String((body && body.spice_netlist) || "");
+    const isFolded = spTxt.includes("AMP_2ND") || spTxt.includes("MDMY") || spTxt.includes("multi=");
+    if (isFolded) {
+      return {
+        ok: true, mode: "SCHEMATIC_ONLY", corner: cor, temp_c: tc, temp_metal_r_factor: +kt.toFixed(4), subckt: "AMP_2ND_DEMO", device_count: 8,
+        skipped_dummies: 1,
+        nets: [
+          { net: "VO", fanout: 3, c_device_local_ff: +(12.60 * kc).toFixed(2), c_envelope_ff: [+(14.4 * kc).toFixed(2), +(19.8 * kc).toFixed(2)], r_envelope_ohm: [+(5.8 * rf).toFixed(2), +(14.2 * rf).toFixed(2)], l_span_envelope_um: [10.0, 28.0] },
+          { net: "net8", fanout: 3, c_device_local_ff: +(9.10 * kc).toFixed(2), c_envelope_ff: [+(10.9 * kc).toFixed(2), +(15.4 * kc).toFixed(2)], r_envelope_ohm: [+(6.5 * rf).toFixed(2), +(16.1 * rf).toFixed(2)], l_span_envelope_um: [9.0, 24.0] },
+          { net: "n_stack_mid", fanout: 2, is_abutted: true, c_device_local_ff: +(0.42 * kc).toFixed(2), c_envelope_ff: [+(0.48 * kc).toFixed(2), +(0.86 * kc).toFixed(2)], r_envelope_ohm: [+(1.2 * rf).toFixed(2), +(2.6 * rf).toFixed(2)], l_span_envelope_um: [1.0, 2.5] },
+        ],
+        surrogate_scs: `// Offline V2.3.1 Spectre-Verified Wrapper (${cor} @ ${tc}C, 0-error syntax)\nmodel acs_r_tnom25 resistor tnom=25\nsubckt AMP_2ND_DEMO_PEX_AWARE (AVDD18 AVSS VINP VINN VO VBP VBN)\n  parameters use_pdk_db=1 route_style=0.35 pex_r_scale=1.00 pex_c_scale=1.00\n  // [DUMMY_TIED] MDMY skipped verbatim (D=G=S=B=AVSS)\n  Rg_M_INP (VINP M_INP_gi) acs_r_tnom25 r=max(1m, use_pdk_db*pex_r_scale*3.240) tc1=0.002900 tc2=4.500e-07\n  Cgd_M_INP (M_INP_gi M_INP_di) capacitor c=(use_pdk_db*pex_c_scale*2.480)*1e-15\n  Cwire_VO (VO AVSS) capacitor c=(use_pdk_db*pex_c_scale*(1.800 + route_style*5.400))*1e-15\n  // n_stack_mid detected as series-stacked shared-diffusion abutment (0.48..0.86 fF)\nends AMP_2ND_DEMO_PEX_AWARE\n`,
+        honest_boundary: `V2.3.1 Spectre 25.1 实测语法（${cor} @ ${tc}°C · 阻温漂 ×${kt.toFixed(3)}）：已自动跳过电源绑死 Dummy、识别串联共扩散拼管、按 L_min/L_dev 缩放栅阻并改用 model acs_r_tnom25 + (...)*1e-15（0 报错直跑）。`,
+        summary: `模式 1（AMP_2ND_DEMO · ${cor} @ ${tc}°C · V2.3.1）：已生成 Spectre 零报错可运行子电路（检出 1 个共扩散堆叠节点，跳过 1 只 Dummy）。`,
+      };
+    }
     return {
       ok: true, mode: "SCHEMATIC_ONLY", corner: cor, temp_c: tc, temp_metal_r_factor: +kt.toFixed(4), subckt: "DEMO_CR_OTA", device_count: 5,
       nets: [
         { net: "NET12", fanout: 2, c_device_local_ff: +(24.48 * kc).toFixed(2), c_envelope_ff: [+(26.8 * kc).toFixed(2), +(36.4 * kc).toFixed(2)], r_envelope_ohm: [+(6.2 * rf).toFixed(2), +(22.1 * rf).toFixed(2)], l_span_envelope_um: [12.5, 44.0] },
         { net: "OUTP", fanout: 1, c_device_local_ff: +(14.29 * kc).toFixed(2), c_envelope_ff: [+(15.8 * kc).toFixed(2), +(22.6 * kc).toFixed(2)], r_envelope_ohm: [+(4.9 * rf).toFixed(2), +(17.8 * rf).toFixed(2)], l_span_envelope_um: [8.0, 26.0] },
       ],
-      surrogate_scs: `// Offline V2.1 Runnable Wrapper (${cor} @ ${tc}C, tc1/tc2/tnom=25)\nparameters use_pdk_db=1 route_style=0.35 pex_r_scale=1.00 pex_c_scale=1.00\nsubckt DEMO_CR_OTA_PEX_AWARE (INP INN OUTP OUTN VBIAS VDD VSS)\n  Rg_MN_INP (INP MN_INP_gi) resistor r=max(1m, use_pdk_db*pex_r_scale*7.917) tc1=0.001800 tc2=-3.500e-07 tnom=25\n  Cgd_MN_INP (MN_INP_gi MN_INP_di) capacitor c=use_pdk_db*pex_c_scale*3.360f\n  Cdiff_OUTP_OUTN (OUTP OUTN) capacitor c=use_pdk_db*pex_c_scale*0.65f\nends DEMO_CR_OTA_PEX_AWARE\n`,
-      honest_boundary: `V2.1 物理边界（${cor} @ ${tc}°C · 金属阻温漂 ×${kt.toFixed(3)}）：已跨接 Cgd/Cgs/Cds、差分耦合 Cdiff、源极阻 Rs 与 tc1/tc2 温度系数。`,
-      summary: `模式 1（DEMO_CR_OTA · ${cor} @ ${tc}°C）：已生成可直接仿真的含温漂与 CPE 防双计子电路。`,
+      surrogate_scs: `// Offline V2.3.1 Spectre-Verified Wrapper (${cor} @ ${tc}C, tc1/tc2/tnom=25)\nmodel acs_r_tnom25 resistor tnom=25\nsubckt DEMO_CR_OTA_PEX_AWARE (INP INN OUTP OUTN VBIAS VDD VSS)\n  parameters use_pdk_db=1 route_style=0.35 pex_r_scale=1.00 pex_c_scale=1.00\n  Rg_MN_INP (INP MN_INP_gi) acs_r_tnom25 r=max(1m, use_pdk_db*pex_r_scale*7.917) tc1=0.001800 tc2=-3.500e-07\n  Cgd_MN_INP (MN_INP_gi MN_INP_di) capacitor c=(use_pdk_db*pex_c_scale*3.360)*1e-15\n  Cdiff_OUTP_OUTN (OUTP OUTN) capacitor c=(use_pdk_db*pex_c_scale*0.650)*1e-15\nends DEMO_CR_OTA_PEX_AWARE\n`,
+      honest_boundary: `V2.3.1 物理边界（${cor} @ ${tc}°C · 金属阻温漂 ×${kt.toFixed(3)}）：已跨接 Cgd/Cgs/Cds、差分耦合 Cdiff、源极阻 Rs、tc1/tc2 温度模型与 Spectre 零报错语法。`,
+      summary: `模式 1（DEMO_CR_OTA · ${cor} @ ${tc}°C · V2.3.1）：已生成可直接仿真的含温漂与 CPE 防双计子电路。`,
     };
   }
   if (path === "/api/server/select") return { ok: true, active_server: { id: "local_only", mode: "LOCAL" }, servers_info: offlineRoute("GET", "/api/servers", null) };
@@ -6269,10 +6325,39 @@ async function refreshPresimLab() {
   document.getElementById("ps_split_v").textContent = `m=${sp.m}, nf=${sp.nf} (W_f=${sp.wf.toFixed(1)}µm)`;
 
   if (IS_OFFLINE) {
-    document.getElementById("ps_m_ctot").textContent = `${(L * 0.48 / Math.pow(S, 0.4)).toFixed(1)} fF`;
-    document.getElementById("ps_m_bw").textContent = `${Math.max(8, 30.88 - L * 0.42).toFixed(1)} GHz`;
-    document.getElementById("ps_m_rg").textContent = `${(dual ? 24.1 : 72.3).toFixed(1)} Ω`;
-    document.getElementById("ps_advice").textContent = "离线快照快速估算模式；启动本地 acs_server.py 可调用完整 Python 解析引擎。";
+    const pdkScale = { "12nm": 1.15, "28nm": 1.0, "45nm": 0.90, "130nm": 0.78, "180nm": 0.72 }[pdk] || 1.0;
+    const cGnd = +(L * 0.24 * pdkScale).toFixed(2);
+    const cCpl = +(L * 0.22 * pdkScale / Math.pow(S / 0.36, 0.72)).toFixed(2);
+    const cTot = +(cGnd + cCpl).toFixed(2);
+    const rWire = +(L * 0.32 * pdkScale).toFixed(2);
+    const strap = dual ? 1.0 : 3.2;
+    const rG = +(24.1 * (sp.wf / 1.0) * strap * (pdk === "180nm" ? 0.65 : 1.0)).toFixed(1);
+    const bwPre = +(30.88 * (pdk === "180nm" ? 0.22 : (pdk === "130nm" ? 0.42 : (pdk === "45nm" ? 0.78 : (pdk === "12nm" ? 1.35 : 1.0))))).toFixed(2);
+    const bwPost = +(Math.max(0.5, bwPre * (40.0 / (40.0 + cTot)) * (lpk > 0 ? 1.28 : 1.0))).toFixed(2);
+    const dropPct = Math.max(0, Math.round((1 - bwPost / bwPre) * 100));
+    document.getElementById("ps_m_ctot").textContent = `${cTot} fF`;
+    document.getElementById("ps_m_bw").textContent = `${bwPost} GHz`;
+    document.getElementById("ps_m_rg").textContent = `${rG} Ω`;
+    document.getElementById("ps_advice").textContent =
+      `PRE=${bwPre} GHz -> RCMAX=${bwPost} GHz (-${dropPct}%) · R_wire=${rWire}Ω · C_gnd=${cGnd}fF / C_cpl=${cCpl}fF (${cCpl > cGnd ? "耦合电容主导，建议拉大邻线间距 S" : "走线长度主导，建议缩短 L_wire"})`;
+    const cands = PS_SPLITS.map(s => {
+      const rg = +(24.1 * (s.wf / 1.0) * strap * (pdk === "180nm" ? 0.65 : 1.0)).toFixed(1);
+      const cin = +(19.5 * (0.94 + 0.06 * (s.nf / 12.0))).toFixed(1);
+      return { m: s.m, nf: s.nf, w_finger_um: s.wf, r_g_eff_ohm: rg, rg_cin_ps: +(rg * cin * 1e-3).toFixed(3) };
+    }).sort((a, b) => a.rg_cin_ps - b.rg_cin_ps);
+    document.getElementById("ps_iso_tbl").innerHTML =
+      `<table style="width:100%;border-collapse:collapse;font-size:10.5px;"><thead><tr style="color:#94a3b8;border-bottom:1px solid #253658;"><th style="text-align:left;padding:3px;">拆指 (m×nf)</th><th>W_f</th><th>R_g(Ω)</th><th>R_g·C_in(ps)</th></tr></thead><tbody>` +
+      cands.map((c, idx) => `<tr style="border-bottom:1px solid #162238;${idx===0?'color:#86efac;font-weight:700;':''}"><td style="padding:3px;">${c.m}×${c.nf} ${idx===0?'★':''}</td><td style="text-align:center;">${c.w_finger_um}µm</td><td style="text-align:center;">${c.r_g_eff_ohm}</td><td style="text-align:center;">${c.rg_cin_ps}</td></tr>`).join("") +
+      `</tbody></table>`;
+    document.getElementById("ps_scs_out").textContent =
+      `// AnalogCoSim V2.3.1 Pre-Sim Surrogate (${pdk}, RCMAX · Spectre 0-error)\n` +
+      `model acs_r_tnom25 resistor tnom=25\n` +
+      `subckt ${net}_PEX_SURROGATE (IN_PORT OUT_PORT AGGR_NET VSS)\n` +
+      `  parameters use_pex_surrogate=1\n` +
+      `  R_PRE_${net} (IN_PORT OUT_PORT) acs_r_tnom25 r=max(1m, use_pex_surrogate*${rWire})\n` +
+      `  C_PRE_GND_${net} (OUT_PORT VSS) capacitor c=(use_pex_surrogate*${cGnd})*1e-15\n` +
+      `  C_PRE_CPL_${net} (OUT_PORT AGGR_NET) capacitor c=(use_pex_surrogate*${cCpl})*1e-15\n` +
+      `ends ${net}_PEX_SURROGATE\n`;
     return;
   }
   try {
@@ -6336,6 +6421,27 @@ function onV2PresetChange() {
   if (row) row.style.display = v === "custom_input" ? "block" : "none";
 }
 
+function onV2ManualInput() {
+  const sel = document.getElementById("v2ScanPreset");
+  if (sel && sel.value !== "custom_input") {
+    sel.value = "custom_input";
+    onV2PresetChange();
+  }
+}
+
+function clearV2ManualInputs() {
+  ["v2EmxProcInput", "v2EmxProc2Input", "v2RuleFileInput", "v2LayermapInput", "v2PdkDirInput", "v2RuleTextInput"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  const fp = document.getElementById("v2LocalFilePicker");
+  if (fp) fp.value = "";
+  V2_PICKED_INLINE_FILES = {};
+  const hint = document.getElementById("v2PickedFilesHint");
+  if (hint) hint.textContent = "";
+  showToast("已清空手动路径与本地文件缓存");
+}
+
 let V2_PICKED_INLINE_FILES = {};
 
 function onV2LocalFilesPicked(inp) {
@@ -6365,19 +6471,13 @@ function onV2LocalFilesPicked(inp) {
 async function runV2ScanSources() {
   try {
     const preset = (document.getElementById("v2ScanPreset") || {}).value || "demo_180nm_itf_hybrid";
-    const emxProcPath = ((document.getElementById("v2EmxProcInput") || {}).value || "").trim();
-    const emxProc2Path = ((document.getElementById("v2EmxProc2Input") || {}).value || "").trim();
-    const ruleFilePath = ((document.getElementById("v2RuleFileInput") || {}).value || "").trim();
-    const layermapPath = ((document.getElementById("v2LayermapInput") || {}).value || "").trim();
-    const hasManual = !!(emxProcPath || emxProc2Path || ruleFilePath || layermapPath || Object.keys(V2_PICKED_INLINE_FILES).length);
-    const payload = {
-      preset: (preset === "custom_input" || hasManual) ? "" : preset,
-      emx_proc_path: emxProcPath,
-      emx_proc_corner2_path: emxProc2Path,
-      rule_file_path: ruleFilePath,
-      layermap_path: layermapPath,
-    };
-    if (preset === "custom_input" || hasManual) {
+    const isCustom = preset === "custom_input";
+    const payload = { preset: isCustom ? "" : preset };
+    if (isCustom) {
+      payload.emx_proc_path = ((document.getElementById("v2EmxProcInput") || {}).value || "").trim();
+      payload.emx_proc_corner2_path = ((document.getElementById("v2EmxProc2Input") || {}).value || "").trim();
+      payload.rule_file_path = ((document.getElementById("v2RuleFileInput") || {}).value || "").trim();
+      payload.layermap_path = ((document.getElementById("v2LayermapInput") || {}).value || "").trim();
       payload.pdk_dir = ((document.getElementById("v2PdkDirInput") || {}).value || "").trim();
       payload.rule_text = ((document.getElementById("v2RuleTextInput") || {}).value || "").trim();
       payload.inline_files = V2_PICKED_INLINE_FILES;
@@ -6503,6 +6603,16 @@ MN_TAIL VTAIL VBIAS VSS VSS nch w=40u l=0.36u nf=16
 R_CM1 OUTP VCM 4k
 R_CM2 OUTN VCM 4k
 .ends DEMO_CR_OTA`,
+  demo_180nm_folded_cascode: `// 180nm Folded-Cascode OTA (Spectre multi= + series-stacked shared diffusion + DUMMY_TIED)
+simulator lang=spectre
+subckt AMP_2ND_DEMO (AVDD18 AVSS VINP VINN VO VBP VBN)
+  MDMY (AVSS AVSS AVSS AVSS) nch w=8u l=2u multi=2 nf=1
+  M_INP (net8 VINP vtail AVSS) nch w=6u l=2u multi=4 nf=1
+  M_INN (net10 VINN vtail AVSS) nch w=6u l=2u multi=4 nf=1
+  M_CAS1 (VO VBN net8 AVSS) nch w=4u l=2u multi=2 nf=1
+  M_LD_T (VO VBP n_stack_mid AVDD18) pch w=8u l=4u multi=2 nf=1
+  M_LD_B (n_stack_mid VBP AVDD18 AVDD18) pch w=8u l=4u multi=2 nf=1
+ends AMP_2ND_DEMO`,
   demo_28nm_ch: `// 28nm Differential Cherry-Hooper Stage (Spectre parameters + XM* subckt)
 parameters W_DRV=36u NF_DRV=18
 subckt DEMO_CH_28NM (INP INN OUTP OUTN VBIAS VDD VSS)
@@ -6554,9 +6664,12 @@ async function runV2Predict() {
     if (tbl) {
       let html = `<div style="color:#86efac;font-weight:700;margin-bottom:4px;">${escHtml(res.summary || "")}</div>`;
       if (mode === "SCHEMATIC_ONLY") {
-        const rows = (res.nets || []).map(n =>
-          `<tr><td style="padding:2px 4px;"><code>${escHtml(n.net)}</code></td><td style="padding:2px 4px;">${n.c_device_local_ff} fF</td><td style="padding:2px 4px;color:#fde68a;">[${n.c_envelope_ff[0]} .. ${n.c_envelope_ff[1]}] fF</td><td style="padding:2px 4px;">[${n.r_envelope_ohm[0]} .. ${n.r_envelope_ohm[1]}] Ω</td></tr>`
-        ).join("");
+        const rows = (res.nets || []).map(n => {
+          const abTag = n.is_abutted ? ` <span style="padding:0 4px;border-radius:3px;background:rgba(56,189,248,0.2);color:#7dd3fc;font-size:9px;">共扩散拼管</span>` : "";
+          return `<tr><td style="padding:2px 4px;"><code>${escHtml(n.net)}</code>${abTag}</td><td style="padding:2px 4px;">${n.c_device_local_ff} fF</td><td style="padding:2px 4px;color:#fde68a;">[${n.c_envelope_ff[0]} .. ${n.c_envelope_ff[1]}] fF</td><td style="padding:2px 4px;">[${n.r_envelope_ohm[0]} .. ${n.r_envelope_ohm[1]}] Ω</td></tr>`;
+        }).join("");
+        const dmyBadge = (res.skipped_dummies || 0) > 0 ? ` · <span style="color:#a7f3d0;">跳过 ${res.skipped_dummies} 只绑死 Dummy</span>` : "";
+        html += `<div style="font-size:9.8px;color:#93c5fd;margin-bottom:3px;">✅ Spectre 零报错语法（<code>model acs_r_tnom25</code> + <code>*1e-15</code> + <code>subckt</code> 作用域参数）${dmyBadge}</div>`;
         html += `<table style="width:100%;border-collapse:collapse;font-size:10px;"><tr style="color:#94a3b8;text-align:left;"><th>节点</th><th>器件局部下界</th><th>总容包络 [紧凑..宽松]</th><th>电阻包络 (@${temp_c}°C)</th></tr>${rows}</table>`;
         if (res.honest_boundary) html += `<div style="margin-top:4px;font-size:9.8px;color:#93c5fd;">ℹ️ ${escHtml(res.honest_boundary)}</div>`;
       } else {
@@ -6577,7 +6690,7 @@ async function runV2Predict() {
 function copyV2Scs() {
   const txt = (document.getElementById("v2PredictScs") || {}).textContent || "";
   if (navigator.clipboard && txt) navigator.clipboard.writeText(txt);
-  showToast("📋 已复制 V2.0 几何解耦代理网表 (.scs)");
+  showToast("📋 已复制 V2.3.1 几何解耦代理网表 (.scs)");
 }
 
 async function runPdkBasisCalibration() {
@@ -9471,7 +9584,10 @@ async function executeAssistantCard(key) {
     if (p.modal === "server") openServerModal();
     else if (p.modal === "pdk") openPdkModal();
     else if (p.modal === "help") openHelpModal();
-    else if (p.modal === "presim") openPresimLabModal();
+    else if (p.modal === "presim") {
+      openPresimLabModal();
+      if (p.presim_tab) switchPresimTab(p.presim_tab);
+    }
     else {
       const tab = p.tab || "gate";
       switchTab(tab);
@@ -9628,6 +9744,7 @@ window.addEventListener("DOMContentLoaded", () => {
   </div>
   <div style="padding:6px 10px;border-bottom:1px solid var(--border);display:flex;gap:4px;flex-wrap:wrap;background:#0e172d;">
     <button class="btn btn-purple" style="padding:2px 6px;font-size:10.5px;" onclick="quickAskAssistant('带我走一遍四阶段闭环向导，下一步该干嘛？')">🚀 四阶段向导</button>
+    <button class="btn btn-green" style="padding:2px 6px;font-size:10.5px;" onclick="quickAskAssistant('怎么用 V2.3 新工艺建库直读 EMX .proc / Assura / Calibre xRC 规则和 6合1 Test-Key？')">🏗️ V2.3新工艺/EMX</button>
     <button class="btn btn-green" style="padding:2px 6px;font-size:10.5px;" onclick="quickAskAssistant('怎么 Auto 收紧并折算前仿等效 RC？')">🧲 Auto收紧+前仿</button>
     <button class="btn" style="padding:2px 6px;font-size:10.5px;border-color:#f59e0b;color:#fde68a;" onclick="quickAskAssistant('怎么打开和设置设计师电路偏好与五条物理底线？')">🎯 电路偏好</button>
     <button class="btn" style="padding:2px 6px;font-size:10.5px;border-color:#a78bfa;color:#ddd6fe;" onclick="quickAskAssistant('怎么一键反标压缩成 11 颗前仿 RC 代理？')">⚡ 反标11颗RC</button>

@@ -59,14 +59,14 @@ from backend.signoff_manager import parse_gds_bytes_to_colayout_state
 
 SERVER_INFO = {
     "name": "analogcosim-mcp",
-    "version": "2.0.0",
+    "version": "2.3.1",
 }
 PROTOCOL_VERSION = "2024-11-05"
 
 TOOL_SPECS: List[Dict[str, Any]] = [
     {
         "name": "acs_selfcheck",
-        "description": "Run AnalogCoSim 6-stage zero-PDK golden self-check (runtime, open PDKs, GDSII, SPF ablation, D-Supervisor 2-round fuse, safety fence).",
+        "description": "Run AnalogCoSim 7-stage zero-PDK golden self-check (runtime, open PDKs, GDSII, SPF ablation, D-Supervisor 2-round fuse, safety fence, pre-sim parasitic perception).",
         "inputSchema": {"type": "object", "properties": {}, "required": []},
     },
     {
@@ -181,16 +181,16 @@ TOOL_SPECS: List[Dict[str, Any]] = [
     },
     {
         "name": "acs_scan_pdk_parasitic_route",
-        "description": "AnalogCoSim V2.2 Stage-A Three-Path PDK Scanner: inspect a PDK directory, explicit user-specified EMX .proc (primary + corner2), .itf/.ircx/.ict rule file, .map LayerMap, or .s2p/.s3p Touchstone files against 4 criteria and route to DIRECT_PARSE, HYBRID_CALIBRATION, or TESTKEY_PEX.",
+        "description": "AnalogCoSim V2.3.1 Stage-A Three-Path PDK Scanner: inspect a PDK directory, explicit user-specified EMX .proc (primary + corner2), .itf/.ircx/.ict/Assura procfile+p2lvsfile/Calibre xRC rules, .map LayerMap, or .s2p/.s3p Touchstone files against 4 criteria (including partial #beginHide/use_encryption guards) and route to DIRECT_PARSE, HYBRID_CALIBRATION, or TESTKEY_PEX.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "pdk_dir": {"type": "string", "description": "Optional local PDK directory path."},
-                "rule_file_path": {"type": "string", "description": "Optional explicit single .itf / .ircx / .ict rule file path (prevents multi-stack overwrite)."},
+                "rule_file_path": {"type": "string", "description": "Optional explicit single .itf / .ircx / .ict / Assura procfile / Calibre xRC rules path (prevents multi-stack overwrite)."},
                 "emx_proc_path": {"type": "string", "description": "Optional user-specified primary EMX .proc file path (plaintext parsed directly; encrypted bound into EMX calibration cmd)."},
                 "emx_proc_corner2_path": {"type": "string", "description": "Optional second-corner EMX .proc path (e.g. RCMAX)."},
                 "layermap_path": {"type": "string", "description": "Optional target PDK .map / .layermap path for exact Test-Key GDS layers."},
-                "inline_files": {"type": "object", "description": "Optional dict of {filename: text} rule/EMX .proc/.ircx/.itf snippets."},
+                "inline_files": {"type": "object", "description": "Optional dict of {filename: text} rule/EMX .proc/.ircx/.itf/.ict/procfile/p2lvsfile/Calibre xRC rules snippets."},
                 "sparam_texts": {"type": "object", "description": "Optional dict of {filename: s2p/s3p text} to anchor EMX passive L/Q/SRF."},
                 "pdk_id": {"type": "string", "default": "180nm"},
                 "corner": {"type": "string", "default": "TYPICAL"},
@@ -199,7 +199,7 @@ TOOL_SPECS: List[Dict[str, Any]] = [
     },
     {
         "name": "acs_generate_testkey_coupon",
-        "description": "AnalogCoSim V2.0 Stage-B2: Generate a 6-in-1 Orthogonal Process Calibration Coupon (MOS local, 2-L/2-W metal lines, 3-spacing lateral pairs, cross-layer overlap plates, 2-count via chains, passive array) outputting binary GDSII, LVS SPICE, SKILL, and Calibre xRC / StarRC command decks.",
+        "description": "AnalogCoSim V2.3.1 Stage-B2: Generate a 6-in-1 Orthogonal Process Calibration Coupon (MOS local, 2-L/2-W metal lines, 3-spacing lateral pairs, cross-layer overlap plates, 2-count via chains, passive array) outputting binary GDSII, LVS SPICE, SKILL, and Calibre xRC / StarRC command decks.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -210,7 +210,7 @@ TOOL_SPECS: List[Dict[str, Any]] = [
     },
     {
         "name": "acs_build_verify_predict_pdk_db",
-        "description": "AnalogCoSim V2.1 End-to-End Unified Process Parasitic DB Pipeline: invert/merge from Orthogonal Test-Key or arbitrary circuit .spf (Calibre xRC & StarRC), run split C_gnd/C_cpl/R & dual-corner/dual-temp Accuracy Verification Gate, and predict via 3 decoupled modes across 5 BEOL corners (TYPICAL/CMAX/CMIN/RCMAX/RCMIN) & temperature (tc1/tc2/tnom=25) with automatic Planar/FinFET CPE deduplication.",
+        "description": "AnalogCoSim V2.3.1 End-to-End Unified Process Parasitic DB Pipeline: invert/merge from Orthogonal Test-Key or arbitrary circuit .spf (Calibre xRC & StarRC, with routing-contamination detection), run split C_gnd/C_cpl/R & dual-corner/dual-temp Accuracy Verification Gate, and predict via 3 decoupled modes across 5 BEOL corners (TYPICAL/CMAX/CMIN/RCMAX/RCMIN) & temperature (tc1/tc2/tnom=25) with Planar/FinFET CPE dedup, series-stack abutment, DUMMY_TIED skip, Spectre multi= support, and Spectre-verified 0-error wrapper output.",
         "inputSchema": {
             "type": "object",
             "properties": {

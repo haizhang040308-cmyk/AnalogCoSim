@@ -3431,6 +3431,15 @@ def parse_arbitrary_spice_netlist(
     gnd_set = {"0", "VSS", "AVSS", "DVSS", "GND", "GND!", "SUB", "SUB!"}
     vdd_set = {"VDD", "AVDD", "HAVDD", "LAVDD", "DVDD", "VDD_IO", "VDDA", "VCC"}
     supply_set = gnd_set | vdd_set
+    supply_pat = re.compile(
+        r"^(?:0|gnd!?|sub!?|(?:[adhl]|io)?v(?:dd|ss|cc)(?:[0-9]{1,3}[a-z]?|_(?:io|core|ana|dig|sub|rf|pad|buf|clean|dirty|[0-9]{1,3}[a-z]?)|[ad]!?|!)?|(?:[adhl])?gnd(?:[0-9]{1,3}|_(?:io|core|ana|dig|sub|rf|pad|clean|dirty)|!)?)$",
+        re.I,
+    )
+
+    def _is_supply(net_n: str) -> bool:
+        nu = net_n.upper()
+        return (nu in supply_set) or bool(supply_pat.match(nu))
+
     ctrl_pat = re.compile(r"^(?:vb[np]\w*|vbias\w*|vref\w*|vcm\w*|iref\w*|vtail\w*|vcas\w*|ctrl\w*|en\w*|sw\w*)$", re.I)
 
     # Pass 0: Join both Spectre backslash continuations and SPICE '+' continuations
@@ -3600,19 +3609,19 @@ def parse_arbitrary_spice_netlist(
             })
 
     # Pass 3: Role classification (DUMMY_TIED vs MOS_CAP vs NATIVE_BIAS_OR_LONGL vs RF_CORE)
-    diode_gate_nets = {d["g"] for d in devices if d["type"] == "mos" and d["d"] == d["g"] and d["g"].upper() not in supply_set}
+    diode_gate_nets = {d["g"] for d in devices if d["type"] == "mos" and d["d"] == d["g"] and not _is_supply(d["g"])}
     for d in devices:
         if d["type"] != "mos":
             continue
-        if d["d"].upper() in supply_set and d["g"].upper() in supply_set and d["s"].upper() in supply_set:
+        if _is_supply(d["d"]) and _is_supply(d["g"]) and _is_supply(d["s"]):
             d["role"] = "DUMMY_TIED"
         elif d["d"] == d["s"]:
             d["role"] = "MOS_CAP"
         elif d["is_thick_ox"] or d["l_nm"] > short_l_max_nm:
             d["role"] = "NATIVE_BIAS_OR_LONGL"
-        elif d["d"] == d["g"] or (d["g"] in diode_gate_nets and d["s"].upper() in supply_set):
+        elif d["d"] == d["g"] or (d["g"] in diode_gate_nets and _is_supply(d["s"])):
             d["role"] = "NATIVE_BIAS_OR_LONGL"
-        elif ctrl_pat.match(d["g"]) and d["s"].upper() in supply_set and d["l_nm"] > 0.8 * short_l_max_nm:
+        elif ctrl_pat.match(d["g"]) and _is_supply(d["s"]) and d["l_nm"] > 0.8 * short_l_max_nm:
             d["role"] = "NATIVE_BIAS_OR_LONGL"
         else:
             d["role"] = "RF_CORE"
@@ -3622,7 +3631,7 @@ def parse_arbitrary_spice_netlist(
         if d["type"] == "mos":
             for tk in ("d", "g", "s"):
                 nn = d[tk]
-                if nn.upper() not in supply_set:
+                if not _is_supply(nn):
                     net_fanout[nn].append({
                         "dev": d["name"], "kind": d["kind"], "term": tk.upper(),
                         "w_um": d["w_um"], "wf_um": d["wf_um"], "l_nm": d["l_nm"],
@@ -3631,7 +3640,7 @@ def parse_arbitrary_spice_netlist(
         else:
             for tk in ("n1", "n2"):
                 nn = d[tk]
-                if nn.upper() not in supply_set:
+                if not _is_supply(nn):
                     net_fanout[nn].append({
                         "dev": d["name"], "kind": d["type"], "term": tk.upper(),
                         "w_um": 0.0, "wf_um": 1.0, "area_um2": d.get("area_um2", 4.0),
@@ -3988,6 +3997,7 @@ def predict_circuit_from_unified_db(
     scs_lines.append("")
 
     t_r_factor = round(resistance_at_temp(1.0, temp_c, tc1_m, tc2_m, 25.0), 4)
+    abutted_cnt = sum(1 for r in net_rows if r.get("is_abutted"))
     return {
         "ok": True,
         "mode": "SCHEMATIC_ONLY",
@@ -4000,6 +4010,8 @@ def predict_circuit_from_unified_db(
         "device_arch": arch.get("arch", "planar"),
         "subckt": parsed_ckt["subckt"],
         "device_count": len(devices),
+        "skipped_dummies": role_counts["DUMMY_TIED"],
+        "abutted_net_count": abutted_cnt,
         "role_summary": role_counts,
         "diff_pairs": [list(p) for p in diff_pairs],
         "est_cell_area_um2": round(est_active_area, 1),
@@ -4007,13 +4019,13 @@ def predict_circuit_from_unified_db(
         "nets": net_rows,
         "surrogate_scs": "\n".join(scs_lines),
         "honest_boundary": (
-            f"V2.1 物理边界（{c_norm} @ {temp_c:.0f}°C · 金属阻温漂 ×{t_r_factor:.3f}）："
-            "已按真实端子拓扑跨接 Cgd/Cgs/Cds、差分耦合 Cdiff、源极回流阻 Rs、自动角色分流 CPE 防双计与 tc1/tc2 温度系数；"
+            f"V2.3.1 物理边界（{c_norm} @ {temp_c:.0f}°C · 金属阻温漂 ×{t_r_factor:.3f}）："
+            "已按真实端子拓扑跨接 Cgd/Cgs/Cds、差分耦合 Cdiff、源极回流阻 Rs、串联共扩散拼管识别、电源绑死 Dummy 跳过、CPE 防双计与 model acs_r_tnom25 温漂语法（Spectre 25.1 实测 0 报错）；"
             "纯原理图阶段走线长度/层次仍具固有不确定性，故节点互联给出 [紧凑..宽松] 区间包络，切至模式 2/3 可获单点几何复算。"
         ),
         "summary": (
             f"模式 1（{parsed_ckt['subckt']} · {len(devices)} 器件 · {c_norm} @ {temp_c:.0f}°C）："
-            f"识别 {role_counts['RF_CORE']} 核管 / {role_counts['NATIVE_BIAS_OR_LONGL']} 偏置保留原生CPE / {len(diff_pairs)} 对差分网，已生成可直接仿真的含温漂子电路网表。"
+            f"识别 {role_counts['RF_CORE']} 核管 / {role_counts['NATIVE_BIAS_OR_LONGL']} 长L或偏置 / {abutted_cnt} 共扩散节点 / {role_counts['DUMMY_TIED']} Dummy 跳过 / {len(diff_pairs)} 对差分网，已生成可直接仿真的含温漂子电路。"
         ),
     }
 

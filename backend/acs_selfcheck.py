@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-acs_selfcheck.py — Zero-LLM, Zero-PDK 6-Stage Golden Self-Check for AnalogCoSim.
+acs_selfcheck.py — Zero-LLM, Zero-PDK 7-Stage Golden Self-Check for AnalogCoSim.
 
 Verifies the complete deterministic post-layout & signoff toolchain on ANY host
 (Windows, macOS, Linux, including air-gapped CentOS 7) in < 1 second with ZERO
@@ -13,6 +13,7 @@ third-party packages and ZERO confidential foundry PDK files:
   Stage 4: StarRC DSPF .spf Dijkstra R_eff + C_ONLY/R_ONLY ablation + Touchstone .s2p passivity
   Stage 5: Independent D-Supervisor (ERC 4-way, Fake Post-Sim 4-factor, 2-Round Circuit Breaker)
   Stage 6: Always-on Safety Fence adversarial red-line check + GSGSG T-Coil MFED synthesis
+  Stage 7: Layout-Aware Pre-Sim Parasitic Perception + Surrogate Netlist + SPF Calibration
 """
 from __future__ import annotations
 
@@ -128,7 +129,7 @@ def encode_simple_gds(
 
 
 def run_zero_pdk_selfcheck() -> Dict[str, Any]:
-    """Execute all 6 deterministic 0-PDK self-check stages and return structured telemetry."""
+    """Execute all 7 deterministic 0-PDK self-check stages and return structured telemetry."""
     t0 = time.perf_counter()
     stages: List[Dict[str, Any]] = []
 

@@ -187,19 +187,20 @@ python3 backend/acs_server.py --host 127.0.0.1 --port 8765
 2. **实时查看自动推算结果（区域 ②）**：程序自动按面积公式推算出紧凑版图面积 `A_est`、等效端口跨度 `L_port`、端口干线阻与输入总寄生电容（如需手动覆盖线长，取消勾选 `auto_span` 即可自由填写 `L_wire`）；
 3. **复制 `LPE=0` 前仿网表并注意适用边界（区域 ③ & ④）**：左侧蓝色边框清晰标注了本模型的工程边界——适用于同一工艺节点、器件族被母模覆盖的 `0.1–35 GHz` RC 主导核心模块（预期误差 `±5%–10%`）；最终流片签核及跨芯片长串扰仍须切回全量 StarRC / EMX 提取。
 
-### 7.3 V2.0 重磅升级：三路自适应 PDK 建库、6 合 1 正交 Test-Key 与任意电路三档预测
+### 7.3 V2.3.1 核心升级：7 类原生 PDK 规则直读、显式 EMX 选择器、6 合 1 正交 Test-Key 与 180nm 实测闭环
 
-当你需要把平台迁移到**全新工艺（如 180nm / 130nm / 45nm / 28nm / 12nm）**，或者预测**全新非高速/人工布线模拟电路（如比较器、电流复用 OTA、运放等）**时，普通单电路 1-Shot 反演会把标定电路自身的随机走线耦合混进单位栅宽电容里（导致跨异构电路逐节点误差放大）。
+当你需要把平台迁移到**全新工艺（如 180nm / 130nm / 45nm / 28nm / 12nm）**，或者预测**全新非高速/人工布线模拟电路（如比较器、电流复用 OTA、运放等）**时，普通单电路 1-Shot 反演会把标定电路自身的随机走线耦合混进单位栅宽电容里（实测拿 180nm 比较器 `.spf` 强行反推再套给运放，中位电容误差会从 `31.8%` 飙升至 `421.3%`）。
 
-为此，`AnalogCoSim V2.0` 在 **`⚡ 前仿试算台`** 新增了 **`🏗️ 新工艺建库 & 任意电路预测 (推荐 · Test-Key)`** 专属工作台，把**纯工艺物理基底（$\Phi_{\text{PDK}}$）**与**具体电路几何（$G_{\text{Layout}}$）**彻底解耦：
+为此，`AnalogCoSim V2.3.1` 在 **`⚡ 前仿试算台`** 提供 **`🏗️ 新工艺建库 & 任意电路预测 (推荐 · Test-Key)`** 专属工作台，把**纯工艺物理基底（$\Phi_{\text{PDK}}$）**与**具体电路几何（$G_{\text{Layout}}$）**彻底解耦：
 
-![图 12 · V2.0 三路 PDK 建库、6合1 Test-Key、精度验证门禁与任意 SPICE 三档预测](images/manual/12_v2_three_path_testkey_db.png)
+![图 12 · V2.3.1 三路 PDK 建库、6合1 Test-Key、精度验证门禁与任意 SPICE 三档预测](images/manual/12_v2_three_path_testkey_db.png)
 
-1. **STEP 1 · 三路自适应 PDK 扫描路由（4 维判别）**：
-   - 自动检查你指定的 PDK 目录或粘贴文本的**是否加密、文件格式（`ITF / ICT / 明文 RC 表`）、6 大物理域覆盖率（`beol_r_sq`、`beol_c_area_fringe`、`beol_c_lateral`、`beol_c_overlap`、`via_r`、`device_local`）与规则可解释性**：
+1. **STEP 1 · 三路自适应 PDK 扫描路由（7 类原生规则直读 + 显式 EMX 选择器）**：
+   - 自动检查你指定的 PDK 目录、单份规则文件、显式 `EMX .proc`（主/副角 + `.s2p` 锚定）、`.layermap` 或粘贴文本的**是否加密（含 `#beginHide` / `use_encryption` 半加密拦截）、文件格式（原生支持 `EMX .proc`、`Assura procfile+p2lvsfile`、`Calibre xRC rules`、`Quantus .ict`、`.ircx`、`.itf`、RC 表共 7 类）、6 大物理域覆盖率与规则可解释性**：
      - **路径 1 · 完全可读**：直接解析全 6 域建库；
-     - **路径 2 · 部分可读（商业工艺最常见）**：明文可读的 BEOL/通孔直读，缺失项（如 `device_local`）由 Test-Key 补齐合并；
-     - **路径 3 · 加密/不可读（如 `.nxtgrd` / 加密 `.xrc`）**：直接转入 6 合 1 正交 Test-Key 单次 PEX 路径。
+     - **路径 2 · 部分可读（商业工艺最常见）**：明文可读的 BEOL/通孔/温漂直读（例如 `Calibre xRC rules` 直接读 2D 场解电容与 `TC1/TC2`，`Assura procfile+p2lvsfile` 配对直读方块阻与叠层），缺失项（如 `device_local`）由 Test-Key 补齐合并；
+     - **路径 3 · 加密/半加密（如 `.nxtgrd` / 加密 `.xrc` / `#beginHide` ITF）**：自动拦截伪明文并转入 6 合 1 正交 Test-Key 单次 PEX 路径。
+   - **手动指定文件防串台**：支持直接填入单份 `EMX .proc` / 规则文件 / `.layermap` 路径，或点 **`📂 本地选文件`** 上传；点右上 **`✕ 清空`** 可随时切回内置 8 组演示示例。
 2. **STEP 2 · 一键生成 6 合 1 正交 Test-Key 套件 & 兼容 `Calibre xRC / StarRC` 双引擎反演**：
    - 点击 **`📐 生成 6合1 Test-Key`** 即可纯 Python 生成 1 块集成 6 类正交结构（多 `W/nf` MOS 局部、2 长×2 宽金属线、3 间距平行耦合、相邻跨层交叠、2 数量通孔链、电阻/电容阵列）的**二进制 `.gds` + LVS `.spice` + SKILL + `Calibre xRC / StarRC` 提取命令卡**；
    - 点击 **`👁️ 加载 GDS 到主画布`** 可立即在主画布 X 光视图检查全部 6 块测试图形（或点 **`⬇️ 下载 .gds`** 导出至服务器）：
@@ -209,12 +210,14 @@ python3 backend/acs_server.py --host 127.0.0.1 --port 8765
    - 粘贴真实 `Calibre xRC` 或 `StarRC` 提取的 `.spf` 并点 **`🔬 反演 / 合并至统一工艺寄生数据库`**：
      - 识别 `TK_*` 正交测试网时，通过两长度/两宽度差分回归无污染反演全 6 域参数；
      - 即使粘贴普通任意功能电路 `.spf`（无固定网名、无 `*|P` 顶层端口），也能通过通用器件识别完成反演（彻底修复更新 `0` 参数问题），并主动弹出 **`布线混叠风险=HIGH`** 提示改用正交 Test-Key。
-3. **STEP 3 · 强制精度验证门禁**：
-   - 入库前自动对参考 `.spf` 执行逐网回代校验，输出 `C_MAPE / R_MAPE` 与硬门禁判定（`PASS ≤10%` 放行，`10–20% WARN`，`>20%` 自动提示降级混合/Test-Key 重标）。
-4. **STEP 4 · 三档几何解耦预测台（$\Phi_{\text{PDK}} \otimes G_{\text{Layout}}$）**：
-   - **模式 1 · 任意 SPICE/Spectre 原理图网表**：直接粘贴任意子电路（`.subckt ... M/R/C ... .ends`），输出每个节点的**确定性器件局部下界 + `[紧凑自动版图 .. 宽松人工布线]` 区间包络**及可开关 `.scs`（诚实不硬猜未知人工绕线单点）；
+3. **STEP 3 · 强制精度验证门禁（分项 `C_gnd / C_cpl / R` + 高低温双角）**：
+   - 入库前自动对参考 `.spf` 执行逐网回代校验，分别核查 `C_tot / C_gnd / C_cpl / R_eff`（防止对地与耦合电容正负抵消），并支持常温典型角与高温 `RCMAX` 双重验收（`PASS ≤10%` 放行，`10–20% WARN`，`>20%` 自动提示降级混合/Test-Key 重标）。
+4. **STEP 4 · 三档几何解耦 + 5 角温漂预测台（$\Phi_{\text{PDK}}(\text{Corner}, T) \otimes G_{\text{Layout}}$）**：
+   - **模式 1 · 任意 SPICE/Spectre 原理图网表**：支持 `TYPICAL / RCMAX / CMAX / CMIN / RCMIN` 5 个 BEOL 工艺角 × `-40 ~ 125 °C` 温度漂移（`tc1/tc2` + `model acs_r_tnom25 resistor tnom=25`）、Planar/FinFET CPE 防双计、自动识别串联堆叠共扩散区（`共扩散拼管`）、跳过电源绑死 `DUMMY_TIED` 与 Spectre `multi=` 倍率，输出可直接零报错跑通 Spectre 的含温漂可运行子电路（内置 4 套不同节点示范网表）；
    - **模式 2 · 当前画布 Floorplan 虚拟预布线**：按主画布模块坐标做 HPWL 预布线 × 统一工艺库；
    - **模式 3 · 实际版图几何秒级复算**：按金属段长/宽/层、邻线间距、跨层重叠与过孔数 × 统一工艺库毫秒级逐网复算。
+5. **180nm 真实硅片闭环参考（Calibre xRC `R+C+CC` + Spectre `APS conservative`）**：
+   - 在两颗真实 180nm 电路（42-MOS 折叠共源共栅运放 `AMP_2ND`、29-MOS 动态比较器 `COMP`，LVS=`CORRECT`、真 `-pdb -rcc` 化简全关含电源地）上实跑闭环：零版图 Mode 1 使运放 6 组负载×温度（`10/50/200 fF × 25/110 °C`）的 `f_-3dB` 误差从纯前仿 `+5.1% ~ +9.7%` 压至 **`-0.34% ~ -0.01%`**、`GBW` 误差 **`-0.89% ~ -0.49%`**、`dcOp` 偏差 `< 0.01%`；逐节点中位误差 `C ~30%` / `R 22–25%`（若需单网 `< 15%`，请切入模式 2/3 引入版图几何）。
 
 ---
 
@@ -301,9 +304,9 @@ python3 backend/acs_server.py --host 127.0.0.1 --port 8765
 
 | MCP 工具名 | 核心用途 |
 | :--- | :--- |
-| `acs_scan_pdk_parasitic_route` | **V2.0** 四维扫描 PDK 目录/规则，自动分流直读 / 混合标定 / Test-Key 三路径 |
-| `acs_generate_testkey_coupon` | **V2.0** 一键生成 6 合 1 正交工艺标定版图（`.gds` + `.spice` + SKILL + Calibre xRC / StarRC 卡） |
-| `acs_build_verify_predict_pdk_db` | **V2.0** 反演统一工艺寄生数据库、跑强制精度验证门禁并执行任意网表/几何三档预测 |
+| `acs_scan_pdk_parasitic_route` | **V2.3.1** 四维扫描 PDK 目录/显式 EMX `.proc`/7 类规则/`.layermap`，自动拦截半加密并分流三路径 |
+| `acs_generate_testkey_coupon` | **V2.3.1** 一键生成 6 合 1 正交工艺标定版图（`.gds` + `.spice` + SKILL + Calibre xRC / StarRC 卡） |
+| `acs_build_verify_predict_pdk_db` | **V2.3.1** 反演统一工艺寄生数据库、分项 `C_gnd/C_cpl/R` 门禁验收并执行 5 角温漂三档预测（Spectre 零报错子电路） |
 | `acs_predict_presim_parasitics` | 画版图前预测 `TYPICAL/RCMAX` 寄生、`(m, nf)` 拆指与导出 `pex_surrogate.scs` |
 | `acs_parse_spf_and_ablate` | 解析 StarRC `.spf` 计算 Dijkstra $R_{\text{eff}}$ 并一键生成 `C_ONLY / R_ONLY / NO_C_<NET>` |
 | `acs_classify_calibre_erc` | Calibre LVS/ERC 四分类（拦截真隐患 `SOFT_CONNECT / FLOATING_WELL`，过滤 Dummy） |

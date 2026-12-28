@@ -24,7 +24,7 @@ This document records the core architectural decisions behind `AnalogCoSim` — 
 
 ## 2. Model- & Harness-Agnostic MCP Protocol (Instead of Pinning One Host)
 
-**Decision**: Expose all 8 deterministic audit/extraction engines via standard **MCP JSON-RPC 2.0 over stdio** (`backend/acs_mcp_server.py`), REST HTTP endpoints, and plain-text `PROJECT_BUS` files.
+**Decision**: Expose all 12 deterministic audit, PDK parasitic DB, and extraction engines via standard **MCP JSON-RPC 2.0 over stdio** (`backend/acs_mcp_server.py`), REST HTTP endpoints, and plain-text `PROJECT_BUS` files.
 
 **Why**: LLM harnesses evolve rapidly (Antigravity, Claude Code, Cursor, DeepSeek Harness `dsh`). Pinning an EDA toolkit to a single preview version of one host runtime creates brittle upgrade breakage. Keeping EDA audit logic in an open MCP server lets teams pair pre-layout sweep agents (e.g., `HarnessAMS` or custom scripts) seamlessly with AnalogCoSim's post-layout closure cockpit.
 
@@ -68,7 +68,17 @@ This document records the core architectural decisions behind `AnalogCoSim` — 
 
 ---
 
-## 7. Honest Capability Boundaries (What AnalogCoSim Is NOT)
+## 7. Why Direct PDK Rules + 6-in-1 Orthogonal Test-Key Beat Functional-Circuit 1-Shot Inversion
+
+**Decision**: For cross-node and cross-topology parasitic estimation (`backend/pdk_parasitic_db.py`), AnalogCoSim parses plaintext foundry rule decks directly across 7 native formats (`EMX .proc`, `Assura procfile+p2lvsfile`, `Calibre xRC rules`, `Quantus .ict`, `.ircx`, `.itf`, `RC Table`) and falls back to ONE unified **6-in-1 Orthogonal Process Calibration Coupon** (`ACS_PROCESS_CAL_COUPON`) whenever rules are encrypted or partially hidden (`#beginHide` / `use_encryption`), while raising an explicit `routing_contamination_risk = HIGH` warning if a user tries to invert pure process parameters from an arbitrary functional circuit `.spf`.
+
+**Why**: Real 180nm silicon closed-loop verification (`Calibre xRC -pdb -rcc`, reduction OFF, PG extracted, `Spectre APS conservative`) proved this quantitatively:
+- Direct PDK rule parsing + Mode 1 zero-layout prediction on a 42-MOS folded-cascode OTA (`AMP_2ND`) matched real post-layout `dcOp` within `< 0.01%`, open-loop `f_-3dB` within `-0.34% ~ -0.01%`, and `GBW` within `-0.89% ~ -0.49%` across all 6 `CL × Temp` (`10/50/200 fF × 25/110 °C`) corners.
+- Conversely, inverting 1-Shot `device_local` parameters from a real 29-MOS dynamic comparator (`COMP.spf`) baked the comparator's dense clock/latch routing capacitance into per-micron transistor coefficients; applying those contaminated coefficients to `AMP_2ND` blew up median capacitance error from `31.8%` to `421.3%` (`0/25` nets in envelope). Decoupling process basis ($\Phi_{\text{PDK}}$) from circuit geometry ($G_{\text{Layout}}$) is non-negotiable for cross-topology generalization.
+
+---
+
+## 8. Honest Capability Boundaries (What AnalogCoSim Is NOT)
 
 - **Not a replacement for physical EDA engines**: Real EM field solving (EMX/HFSS), foundry sign-off DRC/LVS/ERC (Calibre), RC extraction (StarRC), and transistor-level simulation (Spectre) still execute on licensed EDA tools on your Linux server. AnalogCoSim orchestrates their inputs, audits their raw outputs, visualizes parasitics, and enforces engineering discipline.
 - **Not "one-sentence autonomous tape-out"**: Human engineers retain architectural ownership, module permission grants, and final sign-off authority.

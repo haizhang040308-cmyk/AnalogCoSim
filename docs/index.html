@@ -117,7 +117,7 @@
   <header class="topbar">
     <div class="brand">
       <span>AnalogCoSim</span>
-      <span class="pill">V2.0 · 3-Path PDK DB &amp; Test-Key · Pure Python Stdlib · 12 MCP Tools</span>
+      <span class="pill">V2.3.1 · 7 Native PDK Parsers &amp; 6-in-1 Test-Key · Pure Python Stdlib · 12 MCP Tools</span>
     </div>
     <div class="nav-actions">
       <a class="btn btn-accent" href="#presim-lab">
@@ -166,10 +166,10 @@
     </section>
 
     <section class="kpi-strip">
-      <div class="kpi"><div class="v">38.6% &rarr; 3.1%</div><div class="k"><span class="lang-zh">28nm 1-Shot 基底泛化 5 路均误（2 套独立盲测均值 1.7%）</span><span class="lang-en">28nm 1-Shot basis 5-circuit BW err (2 blind tests avg 1.7%)</span></div></div>
+      <div class="kpi"><div class="v">&lt; 0.9% / 1.7%</div><div class="k"><span class="lang-zh">180nm 真 Calibre R+C+CC 闭环 GBW 误差 &lt;0.9%（f<sub>-3dB</sub> &lt;0.4%）· 28nm 双盲测 1.7%</span><span class="lang-en">180nm Real Calibre R+C+CC GBW err &lt;0.9% (f<sub>-3dB</sub> &lt;0.4%) &middot; 28nm blind avg 1.7%</span></div></div>
+      <div class="kpi"><div class="v">7 Native Parsers</div><div class="k"><span class="lang-zh">EMX .proc / Assura / Calibre xRC / Quantus .ict / iRCX / ITF / RC 表 + 6合1 Test-Key</span><span class="lang-en">EMX .proc / Assura / Calibre xRC / Quantus .ict / iRCX / ITF / RC Table + Test-Key</span></div></div>
       <div class="kpi"><div class="v">127&times; Speedup</div><div class="k"><span class="lang-zh">14,892 RC 压缩为 11 颗开关代理 · APS conservative 满精度复现</span><span class="lang-en">14,892 RC compressed to 11 switchable elements under APS conservative</span></div></div>
-      <div class="kpi"><div class="v">7/7 PASS</div><div class="k"><span class="lang-zh">0-PDK 黄金自检 + 20 项单测 + 12 MCP Tools（纯 Python 零依赖）</span><span class="lang-en">7-stage zero-PDK self-check + 20 tests + 12 MCP Tools (0 deps)</span></div></div>
-      <div class="kpi"><div class="v">0 Leaks</div><div class="k"><span class="lang-zh">常开安全红线（裸 SSH / PDK / .cdslck）+ 全仓零泄露门禁</span><span class="lang-en">Always-on safety fence (SSH / PDK / .cdslck) + 0-leak gate</span></div></div>
+      <div class="kpi"><div class="v">7/7 · 24 Tests</div><div class="k"><span class="lang-zh">0-PDK 黄金自检 + 24 项自动回归 + 12 MCP Tools + 全仓零泄露门禁</span><span class="lang-en">7-stage zero-PDK self-check + 24 tests + 12 MCP Tools + 0-leak gate</span></div></div>
     </section>
 
     <!-- Interactive Pre-Sim Parasitic Perception Sandbox -->
@@ -185,9 +185,10 @@
             <div class="ctrl-row">
               <div class="ctrl-head"><span><span class="lang-zh">目标工艺模板 (PDK)</span><span class="lang-en">Target PDK Profile</span></span></div>
               <select id="pdkSel" onchange="updateLab()">
+                <option value="12nm">12nm</option>
                 <option value="28nm" selected>28nm</option>
-                <option value="130nm">130nm</option>
                 <option value="45nm">45nm</option>
+                <option value="130nm">130nm</option>
                 <option value="180nm">180nm</option>
               </select>
             </div>
@@ -219,7 +220,7 @@
             </div>
             <div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin:10px 0;">
               <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.76rem;color:var(--muted);margin-bottom:4px;flex-wrap:wrap;gap:6px;">
-                <strong style="color:var(--ink);">|Av(f)| Bode Response (dB vs GHz · 28nm Diff Stage)</strong>
+                <strong id="bodeTitle" style="color:var(--ink);">|Av(f)| Bode Response (dB vs GHz · 28nm Diff Stage)</strong>
                 <span>
                   <span style="color:#15803d;font-weight:700;">-- PRE_IDEAL</span> &nbsp;
                   <span style="color:#0284c7;font-weight:700;">&mdash; R_ONLY</span> &nbsp;
@@ -250,27 +251,39 @@
 
     <section id="v2-pdk-db">
       <h2>
-        <span class="lang-zh">🏗️ V2.0 升级：三路自适应 PDK 寄生建库 + 6 合 1 正交 Test-Key + 三档几何解耦</span>
-        <span class="lang-en">🏗️ V2.0 Upgrade: 3-Path Adaptive PDK Parasitic DB, 6-in-1 Orthogonal Test-Key &amp; 3-Mode Decoupled Prediction</span>
+        <span class="lang-zh">🏗️ V2.3.1 升级：7 类原生 PDK 规则直读 + 6 合 1 正交 Test-Key + 180nm 真硅闭环实测</span>
+        <span class="lang-en">🏗️ V2.3.1 Upgrade: 7 Native PDK Rule Parsers, 6-in-1 Orthogonal Test-Key &amp; 180nm Silicon Closure</span>
       </h2>
       <div class="grid2" style="margin-bottom:18px;">
         <div class="card">
-          <span class="badge b-green">STAGE A–C · DIRECT / HYBRID / 6-IN-1 TEST-KEY + VERIFY GATE</span>
-          <h3><span class="lang-zh">三路自适应建库：彻底解耦纯工艺参数（&Phi;<sub>PDK</sub>）与随机布线（G<sub>Layout</sub>）</span><span class="lang-en">Three-Path PDK Intake: Cleanly Decouple Process Basis (&Phi;<sub>PDK</sub>) from Circuit Routing</span></h3>
+          <span class="badge b-green">V2.1–V2.3.1 · 7 NATIVE PARSERS · 5-CORNER + TC1/TC2 · EMX SELECTOR</span>
+          <h3><span class="lang-zh">三路自适应建库：直读 7 类原厂规则，加密节点切换 6 合 1 正交 Test-Key</span><span class="lang-en">Three-Path PDK Intake: 7 Plaintext Rule Formats + Encrypted Test-Key Fallback</span></h3>
           <ul style="padding-left:18px;font-size:0.88rem;color:var(--ink);margin:8px 0;">
-            <li><strong>4 维自动分流</strong>：<span class="lang-zh">按加密检测、格式（<code>ITF/ICT/RC</code>）、6 域覆盖率与规则可解释性自动路由至 <code>DIRECT_PARSE</code> / <code>HYBRID_CALIBRATION</code> / <code>TESTKEY_PEX</code>。</span><span class="lang-en">Auto-routes via encryption, format, 6-domain coverage &amp; parse confidence into Direct, Hybrid, or Test-Key PEX.</span></li>
-            <li><strong>6 合 1 正交标定版图</strong>：<span class="lang-zh">一块版图集成多 <code>W/nf</code> MOS、2 长 &times; 2 宽金属线、3 间距侧耦合、跨层交叠、2 数量通孔链与无源阵列，一键生成二进制 <code>.gds</code> + <code>.spice</code> + <code>Calibre xRC / StarRC</code> 命令卡，单次 PEX 零布线污染。</span><span class="lang-en">One layout combines 6 orthogonal test structures (binary <code>.gds</code> + LVS <code>.spice</code> + Calibre xRC / StarRC decks) for 1-shot contamination-free extraction.</span></li>
-            <li><strong>强制精度门禁</strong>：<span class="lang-zh">入库前自动回代参考 <code>.spf</code> 验算 <code>C/R MAPE</code>（<code>PASS &le;10%</code> / <code>WARN</code> / <code>&gt;20%</code> 触发降级重标）。</span><span class="lang-en">Mandatory pre-deployment accuracy gate (<code>PASS &le;10%</code> / <code>WARN</code> / <code>DOWNGRADE_REQUIRED</code>).</span></li>
+            <li><strong>7 类规则原生直读 + 显式 EMX 绑定</strong>：<span class="lang-zh">支持 <code>EMX .proc</code>（主/副角 + <code>.s2p</code> 锚定）、<code>Assura procfile+p2lvsfile</code>、<code>Calibre xRC rules</code>（直读 2D 场解电容与 <code>TC1/TC2</code>）、<code>Quantus .ict</code>、<code>.ircx</code>、<code>.itf</code>（含 <code>#beginHide/use_encryption</code> 半加密拦截）与 <code>.layermap</code> 图层绑定。</span><span class="lang-en">Natively parses <code>EMX .proc</code>, <code>Assura procfile+p2lvsfile</code>, <code>Calibre xRC rules</code>, <code>Quantus .ict</code>, <code>.ircx</code>, <code>.itf</code> (with partial-encryption guard), and <code>.layermap</code> binding.</span></li>
+            <li><strong>6 合 1 正交 Test-Key + 强制精度门禁</strong>：<span class="lang-zh">加密 PDK 一键生成二进制 <code>.gds</code> + <code>.spice</code> + <code>Calibre xRC / StarRC</code> 命令卡，单次 PEX 解耦纯工艺基底（&Phi;<sub>PDK</sub>），并分项校验 <code>C_gnd / C_cpl / R</code> 与高低温双角。</span><span class="lang-en">Encrypted PDKs generate 1 binary <code>.gds</code> + LVS <code>.spice</code> + Calibre xRC / StarRC decks to decouple &Phi;<sub>PDK</sub> with split <code>C_gnd/C_cpl/R</code> &amp; dual-temp gating.</span></li>
+            <li><strong>Spectre 实测 0 报错可运行子电路</strong>：<span class="lang-zh">支持 <code>TYPICAL/CMAX/CMIN/RCMAX/RCMIN</code> 5 角温漂、Planar/FinFET CPE 防双计、串联共扩散拼管、绑死 Dummy 跳过与 <code>multi=</code> 倍率，导出 <code>model acs_r_tnom25</code> + <code>*1e-15</code> 零手改直跑。</span><span class="lang-en">5-corner BEOL + <code>tc1/tc2</code> temp scaling, CPE dedup, series-stack abutment, <code>DUMMY_TIED</code> skip, and Spectre-verified 0-error wrapper output.</span></li>
           </ul>
         </div>
         <div class="card">
-          <span class="badge b-blue">STAGE D · ARBITRARY SPICE NETLIST · FLOORPLAN · LAYOUT GEOMETRY</span>
-          <h3><span class="lang-zh">支持任意新电路拓扑与任意工艺：诚实三档预测模式</span><span class="lang-en">Supports Arbitrary Circuits &amp; Any Node: 3 Honest Prediction Modes</span></h3>
-          <ul style="padding-left:18px;font-size:0.88rem;color:var(--ink);margin:8px 0;">
-            <li><strong>模式 1 · 任意 SPICE/Spectre 原理图网表</strong>：<span class="lang-zh">不再局限固定模板，解析任意子电路输出「确定性器件局部下界 + <code>[紧凑 .. 宽松]</code> 布线包络」及可开关 <code>.scs</code>。</span><span class="lang-en">Parses any subcircuit to output deterministic device-local floor + <code>[compact .. loose]</code> routing envelope.</span></li>
-            <li><strong>模式 2 · 画布 Floorplan 虚拟预布线</strong>：<span class="lang-zh">按画布模块坐标跑 HPWL 预布线 &times; 统一工艺数据库，拖动即看物理寄生。</span><span class="lang-en">Canvas module bboxes + HPWL pre-route &times; Unified DB for live interactive floorplan foresight.</span></li>
-            <li><strong>模式 3 · 实际版图几何秒级复算</strong>：<span class="lang-zh">金属段/间距/跨层重叠/过孔 &times; 统一工艺库毫秒级逐网复算；同时兼容任意电路 <code>Calibre xRC / StarRC</code> <code>.spf</code> 反演（修复 0 参数缺陷并亮灯提示布线混叠）。</span><span class="lang-en">Explicit layout segments/spacings/overlaps/vias &times; Unified DB; generic Calibre xRC / StarRC inverter with routing-contamination alerts.</span></li>
-          </ul>
+          <span class="badge b-blue">180NM REAL SILICON CLOSED LOOP · CALIBRE R+C+CC + APS CONSERVATIVE</span>
+          <h3><span class="lang-zh">180nm 真后仿闭环：零版图运放 6 工况带宽误差 &lt;0.4%，实证跨电路 1-Shot 污染红灯</span><span class="lang-en">180nm Real Calibre R+C+CC Closure: &lt;0.4% f<sub>-3dB</sub> Error &amp; Cross-Circuit Contamination Proof</span></h3>
+          <p style="font-size:0.84rem;color:var(--muted);margin:4px 0 8px;">
+            <span class="lang-zh">在两颗 180nm 实拍版图（42-MOS 折叠共源共栅运放 <code>AMP_2ND</code>、29-MOS 动态比较器 <code>COMP</code>）上跑通 LVS=CORRECT + 真 <code>-pdb -rcc (R+C+CC)</code>（化简全关、含电源地）+ Spectre <code>APS conservative (reltol=1e-4)</code>：</span>
+            <span class="lang-en">Verified on two real 180nm layouts (42-MOS Folded-Cascode OTA &amp; 29-MOS Comparator) with LVS=CORRECT, true <code>-pdb -rcc (R+C+CC)</code> (reduction OFF, PG included), and Spectre <code>APS conservative</code>:</span>
+          </p>
+          <table style="font-size:0.76rem;margin-bottom:6px;">
+            <thead><tr><th>AMP_2ND (C<sub>L</sub> @ T)</th><th>Pre-Sim</th><th>AnalogCoSim (Mode 1)</th><th>Calibre R+C+CC</th><th>f<sub>-3dB</sub> / GBW Err</th></tr></thead>
+            <tbody>
+              <tr style="background:#f0fdf4;"><td><strong>10 fF @ 25&deg;C</strong></td><td>282.8 k / 69.63 M</td><td><strong>257.0 k / 64.58 M</strong></td><td><strong>257.9 k / 65.16 M</strong></td><td><strong>-0.34% / -0.89%</strong></td></tr>
+              <tr><td><strong>10 fF @ 110&deg;C</strong></td><td>296.4 k / 44.02 M</td><td>273.2 k / 41.06 M</td><td>273.4 k / 41.38 M</td><td>-0.07% / -0.78%</td></tr>
+              <tr><td><strong>50 fF @ 25&deg;C</strong></td><td>237.5 k / 63.12 M</td><td>219.0 k / 58.96 M</td><td>219.6 k / 59.42 M</td><td>-0.27% / -0.77%</td></tr>
+              <tr><td><strong>200 fF @ 110&deg;C</strong></td><td>182.2 k / 31.66 M</td><td>173.2 k / 30.10 M</td><td>173.2 k / 30.25 M</td><td>-0.01% / -0.49%</td></tr>
+            </tbody>
+          </table>
+          <div style="font-size:0.78rem;color:var(--muted);">
+            <span class="lang-zh">• <code>dcOp</code> 电流与偏置压降三轨一致（&lt;0.01%）；逐网 <code>C_MedAPE</code> ~30% / <code>R_MedAPE</code> 22–25%。<br/>• <strong>反例实证</strong>：若拿功能电路 <code>COMP.spf</code> 走传统 1-Shot 反提再套给 <code>AMP_2ND</code>，程序自动亮红灯告警「布线污染风险=HIGH」，强推电容中位误差由 <strong>31.8% &rarr; 421.3%</strong>。</span>
+            <span class="lang-en">&bull; <code>dcOp</code> bias matches within &lt;0.01%; per-net <code>C_MedAPE</code> ~30% / <code>R_MedAPE</code> 22&ndash;25%.<br/>&bull; <strong>Negative control</strong>: inverting 1-Shot from functional <code>COMP.spf</code> triggers <code>HIGH</code> routing-contamination alert (blind transfer degrades <strong>31.8% &rarr; 421.3%</strong>).</span>
+          </div>
         </div>
       </div>
     </section>
@@ -379,10 +392,11 @@ python3 scripts/verify_public_release.py</code></pre>
 
   <script>
     const PDK_MDL = {
-      "28nm": { rsh: 0.240, ca: 0.055, cf: 0.074, cc: 0.165, rgsh: 18.0, rcC: 1.20, rcR: 1.28, lg: 0.03, name: "28nm" },
-      "130nm": { rsh: 0.095, ca: 0.042, cf: 0.068, cc: 0.145, rgsh: 48.0, rcC: 1.18, rcR: 1.24, lg: 0.15, name: "130nm" },
-      "45nm": { rsh: 0.160, ca: 0.036, cf: 0.060, cc: 0.140, rgsh: 22.0, rcC: 1.16, rcR: 1.22, lg: 0.045, name: "45nm" },
-      "180nm": { rsh: 0.075, ca: 0.038, cf: 0.062, cc: 0.130, rgsh: 10.0, rcC: 1.15, rcR: 1.20, lg: 0.18, name: "180nm" }
+      "12nm":  { rsh: 0.360, ca: 0.064, cf: 0.086, cc: 0.195, rgsh: 26.0, rcC: 1.24, rcR: 1.34, bwScale: 1.32, name: "12nm" },
+      "28nm":  { rsh: 0.240, ca: 0.055, cf: 0.074, cc: 0.165, rgsh: 18.0, rcC: 1.20, rcR: 1.28, bwScale: 1.00, name: "28nm" },
+      "45nm":  { rsh: 0.160, ca: 0.044, cf: 0.064, cc: 0.140, rgsh: 22.0, rcC: 1.16, rcR: 1.22, bwScale: 0.80, name: "45nm" },
+      "130nm": { rsh: 0.095, ca: 0.042, cf: 0.068, cc: 0.145, rgsh: 14.0, rcC: 1.18, rcR: 1.24, bwScale: 0.48, name: "130nm" },
+      "180nm": { rsh: 0.075, ca: 0.038, cf: 0.062, cc: 0.130, rgsh: 10.0, rcC: 1.15, rcR: 1.20, bwScale: 0.32, name: "180nm" }
     };
     const SPLITS = [
       { m: 2, nf: 12, wf: 2.0, tag: "" },
@@ -473,33 +487,38 @@ python3 scripts/verify_public_release.py</code></pre>
       document.getElementById("vSp").textContent = S.toFixed(2) + " um";
       document.getElementById("vNf").textContent = `m=${sp.m}, nf=${sp.nf} (W_f=${sp.wf.toFixed(1)}um)`;
 
-      // Scale parasitic estimates around our real 28nm Stage 1 Auto-Tighten anchor (L=16um, S=0.36um, m=4/nf=12)
+      // Scale parasitic estimates relative to our real 28nm Stage 1 Auto-Tighten anchor (L=16um, S=0.36um, m=4/nf=12)
+      const refM = PDK_MDL["28nm"];
+      const rScale = (m.rsh * m.rcR) / (refM.rsh * refM.rcR);
+      const rgScale = m.rgsh / refM.rgsh;
+      const cGndScale = ((m.ca + m.cf) * m.rcC) / ((refM.ca + refM.cf) * refM.rcC);
+      const cCplScale = (m.cc * m.rcC) / (refM.cc * refM.rcC);
       const lFac = L / 16.0;
       const sFac = Math.pow(0.36 / S, 0.72);
-      const rInEst = (dual ? 55.0 : 128.0) * (sp.wf / 1.0) * (0.65 + 0.35 * lFac);
-      const rOutEst = 20.0 * (0.4 + 0.6 * lFac);
-      const rVssEst = 26.0 * (0.5 + 0.5 * lFac);
-      const rVddEst = 12.0 * (0.5 + 0.5 * lFac);
-      const cOutEst = 11.0 * (0.45 + 0.55 * lFac);
-      const cCcEst = 4.5 * lFac * sFac;
-      const cInEst = 19.5 * (0.82 + 0.18 * (sp.m * sp.nf / 48.0));
+      const rInEst = (dual ? 55.0 : 128.0) * rgScale * (sp.wf / 1.0) * (0.65 + 0.35 * lFac);
+      const rOutEst = 20.0 * rScale * (0.4 + 0.6 * lFac);
+      const rVssEst = 26.0 * rScale * (0.5 + 0.5 * lFac);
+      const rVddEst = 12.0 * rScale * (0.5 + 0.5 * lFac);
+      const cOutEst = 11.0 * cGndScale * (0.45 + 0.55 * lFac);
+      const cCcEst = 4.5 * cCplScale * lFac * sFac;
+      const cInEst = 19.5 * cGndScale * (0.82 + 0.18 * (sp.m * sp.nf / 48.0));
       const cTotOut = cOutEst + cCcEst;
 
       // Exact anchor for 28nm case at default (L=16, S=0.36, m=4, nf=12, dual=true, tcoil=false):
       // PRE_IDEAL: 30.88 GHz (+5.22 dB), STAGE1_EST: 19.38 GHz (+2.57 dB, dGD 1.98 ps)
       const gainPre = 5.22;
-      const bwPre = 30.88;
+      const bwPre = 30.88 * m.bwScale;
       const pkBoost = tcoil ? 0.52 : 0.0;
       const pkGainBw = tcoil ? 1.38 : 1.0;
 
       const rDegFactor = 1.0 / (1.0 + 0.01153 * (rVssEst + 0.25 * rOutEst));
       const gainFull = Math.max(0.2, gainPre + 20.0 * Math.log10(rDegFactor));
-      const bwConly = Math.min(34.0, (bwPre * 25.0 / (25.0 + 0.62 * cTotOut)) * pkGainBw);
-      const bwRonly = Math.min(39.0, (bwPre * (1.0 + 0.12 * (1.0 - rDegFactor) / 0.263) * (55.0 / Math.max(30.0, rInEst)) ** 0.18) * pkGainBw);
-      const bwFull = Math.min(36.0, (19.38 * (15.5 / Math.max(6.0, cTotOut)) ** 0.38 * (55.0 / Math.max(18.0, rInEst)) ** 0.22) * pkGainBw);
-      const dGdEst = 1.98 * (19.38 / Math.max(8.0, bwFull));
+      const bwConly = Math.min(34.0 * m.bwScale, (bwPre * 25.0 / (25.0 + 0.62 * cTotOut)) * pkGainBw);
+      const bwRonly = Math.min(39.0 * m.bwScale, (bwPre * (1.0 + 0.12 * (1.0 - rDegFactor) / 0.263) * (55.0 * rgScale / Math.max(20.0, rInEst)) ** 0.18) * pkGainBw);
+      const bwFull = Math.min(36.0 * m.bwScale, (19.38 * m.bwScale * (15.5 / Math.max(6.0, cTotOut)) ** 0.38 * (55.0 * rgScale / Math.max(12.0, rInEst)) ** 0.22) * pkGainBw);
+      const dGdEst = (1.98 / m.bwScale) * ((19.38 * m.bwScale) / Math.max(3.0, bwFull));
 
-      const fMax = 45.0;
+      const fMax = m.bwScale >= 1.2 ? 60.0 : (m.bwScale >= 0.7 ? 45.0 : 25.0);
       const cPre = evalCurve(gainPre, bwPre, fMax, 0.0);
       const cRonly = evalCurve(gainFull + 0.65, bwRonly, fMax, pkBoost);
       const cConly = evalCurve(gainPre - 0.26, bwConly, fMax, pkBoost);
@@ -515,6 +534,8 @@ python3 scripts/verify_public_release.py</code></pre>
       document.getElementById("mCtot").textContent = cTotOut.toFixed(1) + " fF";
       document.getElementById("mPeak").textContent = `+${gainFull.toFixed(2)} dB / ${dGdEst.toFixed(2)}ps`;
       document.getElementById("mRg").textContent = rInEst.toFixed(1) + " \u03A9";
+      const btEl = document.getElementById("bodeTitle");
+      if (btEl) btEl.textContent = `|Av(f)| Bode Response (dB vs GHz · ${m.name} Diff Stage)`;
       document.getElementById("bodeReadout").innerHTML =
         `<span style="color:#15803d;">PRE: ${bwPre.toFixed(2)} GHz</span>` +
         `<span style="color:#0284c7;">R_ONLY: ${bwRonly.toFixed(2)} GHz</span>` +
@@ -524,8 +545,8 @@ python3 scripts/verify_public_release.py</code></pre>
       // Populate iso-width (W_tot = 48 um) comparison table
       const strapScale = dual ? 1.0 : 3.2;
       const rows = SPLITS.map((sObj, idx) => {
-        const rg = (sObj.wf === 2.0 ? 52.4 : (sObj.wf === 1.0 ? 24.1 : (sObj.m === 4 ? 10.6 : 11.4))) * strapScale;
-        const cin = 19.5 * (0.94 + 0.06 * (sObj.nf / 12.0));
+        const rg = (sObj.wf === 2.0 ? 52.4 : (sObj.wf === 1.0 ? 24.1 : (sObj.m === 4 ? 10.6 : 11.4))) * strapScale * rgScale;
+        const cin = 19.5 * cGndScale * (0.94 + 0.06 * (sObj.nf / 12.0));
         const fom = rg * cin * 1e-3;
         return { sObj, idx, rg, cin, fom };
       });
@@ -540,16 +561,19 @@ python3 scripts/verify_public_release.py</code></pre>
       const dropPct = Math.round(((bwPre - bwFull) / bwPre) * 100);
       const avKeep = Math.round(Math.pow(10, (gainFull - gainPre) / 20.0) * 1000) / 10;
       document.getElementById("labAdvice").innerHTML =
-        `<strong>物理洞察（阶段 1 零提取前仿预估）：</strong>Auto 收紧后预计带宽落到 <strong>${bwFull.toFixed(2)} GHz（-${dropPct}%）</strong>、增益 <strong>+${gainFull.toFixed(2)} dB（保留 ${avKeep.toFixed(1)}% Av）</strong>、通带群延时 <strong>ΔGD ≈ ${dGdEst.toFixed(2)} ps</strong>；右侧已导出 11 颗带开关分布 RC 代理，点进驾驶舱即可按意图继续精优。`;
+        `<strong>物理洞察（${m.name} · 阶段 1 零提取前仿预估）：</strong>Auto 收紧后预计带宽落到 <strong>${bwFull.toFixed(2)} GHz（-${dropPct}%）</strong>、增益 <strong>+${gainFull.toFixed(2)} dB（保留 ${avKeep.toFixed(1)}% Av）</strong>、通带群延时 <strong>ΔGD ≈ ${dGdEst.toFixed(2)} ps</strong>；右侧已导出 Spectre 零报错开关分布 RC 代理，点进驾驶舱即可切换 V2.3.1 新工艺建库。`;
 
       document.getElementById("scsBox").textContent =
-        `// AnalogCoSim 11-Elem Pre-Sim Surrogate (${m.name}, RCMAX)\n` +
-        `parameters use_pex_surrogate=1\n` +
-        `R_INP  (INP INP_i)   resistor r=max(1m, use_pex_surrogate*${rInEst.toFixed(1)})\n` +
-        `R_OUTP (OUTP OUTP_i) resistor r=max(1m, use_pex_surrogate*${rOutEst.toFixed(1)})\n` +
-        `R_VSS  (VSS VSS_i)   resistor r=max(1m, use_pex_surrogate*${rVssEst.toFixed(1)})\n` +
-        `C_OUTP (OUTP_i 0)    capacitor c=use_pex_surrogate*${cOutEst.toFixed(1)}f\n` +
-        `C_CC   (OUTP_i OUTN_i) capacitor c=use_pex_surrogate*${cCcEst.toFixed(1)}f`;
+        `// AnalogCoSim V2.3.1 Pre-Sim Surrogate (${m.name}, RCMAX · Spectre 0-error)\n` +
+        `model acs_r_tnom25 resistor tnom=25\n` +
+        `subckt STAGE1_PEX_SURROGATE (INP INP_i OUTP OUTP_i OUTN_i VSS VSS_i)\n` +
+        `  parameters use_pex_surrogate=1\n` +
+        `  R_INP  (INP INP_i)   acs_r_tnom25 r=max(1m, use_pex_surrogate*${rInEst.toFixed(1)})\n` +
+        `  R_OUTP (OUTP OUTP_i) acs_r_tnom25 r=max(1m, use_pex_surrogate*${rOutEst.toFixed(1)})\n` +
+        `  R_VSS  (VSS VSS_i)   acs_r_tnom25 r=max(1m, use_pex_surrogate*${rVssEst.toFixed(1)})\n` +
+        `  C_OUTP (OUTP_i 0)    capacitor c=(use_pex_surrogate*${cOutEst.toFixed(1)})*1e-15\n` +
+        `  C_CC   (OUTP_i OUTN_i) capacitor c=(use_pex_surrogate*${cCcEst.toFixed(1)})*1e-15\n` +
+        `ends STAGE1_PEX_SURROGATE`;
     }
     function copyScs() {
       const txt = document.getElementById("scsBox").textContent;

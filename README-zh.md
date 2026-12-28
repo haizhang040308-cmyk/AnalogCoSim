@@ -4,7 +4,7 @@
 
 **中文** | [English](README.md) | [📖 保姆级全图文用户说明书（13张实机标注图）](docs/USER_MANUAL_ZH.md) | [⚡ 在线试玩（GitHub Pages）](https://haizhang040308-cmyk.github.io/AnalogCoSim/) | [🚀 零安装驾驶舱试玩](https://haizhang040308-cmyk.github.io/AnalogCoSim/demo_snapshot.html) | [📰 公众号全套宣传图文与资料](docs/publicity/EP02_Article.md) | [📐 架构取舍](docs/decisions.md) | [🛡️ 安全边界](SECURITY.md)
 
-**理念与简介**：`AnalogCoSim` 不制造“AI 替代芯片工程师”的焦虑，而是致力于把**“后仿的物理掌控感”提前装进模拟 / 射频 / 高速 IC 工程师的前仿桌面**。它是一套 **100% 纯 Python 3 标准库实现**（零 `pip` / `npm` 依赖，兼容断网老 CentOS 7，无需 Virtuoso 即可启动）的开源协同平台，打通了从**人摆骨架 → V2.0 三路自适应 PDK 寄生建库（明文直读 / 混合标定 / 6合1正交 Test-Key）与三档几何解耦预测 → 人在环五条底线 → 授权精优与反标压缩 → 同画布 2.5D 电感并回 → 独立只读监理（2 轮熔断）**的完整闭环，并内置 **12 个标准 MCP 工具**（兼容 Antigravity / Claude Code / Cursor / DeepSeek Harness）。
+**理念与简介**：`AnalogCoSim`（**V2.3.1**）不制造“AI 替代芯片工程师”的焦虑，而是致力于把**“后仿的物理掌控感”提前装进模拟 / 射频 / 高速 IC 工程师的前仿桌面**。它是一套 **100% 纯 Python 3 标准库实现**（零 `pip` / `npm` 依赖，兼容断网老 CentOS 7，无需 Virtuoso 即可启动）的开源协同平台，打通了从**人摆骨架 → V2.3.1 三路自适应 PDK 寄生建库（7 类原厂规则直读 + 显式 EMX `.proc`/LayerMap 绑定 + 6合1正交 Test-Key）与 5 角温漂三档解耦预测 → 人在环五条底线 → 授权精优与反标压缩 → 同画布 2.5D 电感并回 → 独立只读监理（2 轮熔断）**的完整闭环，并内置 **12 个标准 MCP 工具**（兼容 Antigravity / Claude Code / Cursor / DeepSeek Harness）。
 
 ---
 
@@ -41,10 +41,10 @@
 2. **阶段 2–3 · 人在环偏好方向盘 + 五条 BeyondDRC 底线 + 权限隔离**：显式锁定保带宽 / 保 `gm` / 平 `ΔGD` / `0 mW` 宽长比与 `APS conservative (1e-4)`，按模块拧开 `LOCKED / READ_ONLY / ROUTE_ONLY / FULL_EDIT`（后端 `HTTP 403` 硬拦），所有改动支持 30 步 `Ctrl+Z`；
 3. **阶段 4 · 纯 Python GDSII / StarRC `.spf` X 光三轨消融 + 11 颗开关代理压缩**：零 Virtuoso 直读二进制 `.gds` 与 `.spf`，Dijkstra 精确算并联等效阻 $R_{\text{eff}}$，一键生成 `C_ONLY / R_ONLY / NO_C_<NET>` 消融网表，并把上万颗碎 RC 压为约 11 颗非负分布开关 RC 回代前仿提速百倍；
 4. **阶段 5 · 内嵌 2.5D 分层电感小程序 & GSGSG 协同 T-Coil**：4 步逐层预演（开槽地屏蔽 → 底层穿桥 → `0-nm` 多过孔阵 → 顶层八角线圈），一键并回主画布并实时刷新全片电感两两磁隔离；
-5. **V2.0 升级 · 三路自适应 PDK 寄生建库 + 6 合 1 正交 Test-Key + 三档几何解耦预测（`backend/pdk_parasitic_db.py`）**：
-   - 先按「是否加密 / 文件格式（`ITF/ICT/RC`表）/ 6 大物理域覆盖率 / 规则可解释性」自动分流为 **路径 1 直接解析**、**路径 2 混合标定**、**路径 3 自动生成 6 合 1 正交标定版图**（多 `W/nf` MOS、两长两宽金属线、3 档间距侧耦合、跨层交叠、两数量通孔链、无源阵列，单次 `Calibre xRC / StarRC` 提取解耦纯工艺参数 $\Phi_{\text{PDK}}$，零布线污染）；
-   - 过**强制精度验证门禁**（`PASS <=10%` / `WARN` / `>20%` 降级）汇入统一工艺寄生数据库，并同步修复旧版 1-Shot 绑定固定网名导致任意电路 `.spf` 更新 0 参数的问题（兼容 `Calibre xRC` 与 `StarRC`，并主动标示布线混叠风险）；
-   - 预测端按设计阶段分 3 档透明解耦：**模式 1** 任意 SPICE/Spectre 原理图网表（输出确定性器件局部下界 + `[紧凑 .. 宽松]` 布线包络）、**模式 2** 画布 Floorplan 虚拟预布线、**模式 3** 实际版图几何段/间距/交叠/过孔秒级复算；同时完整保留 28nm 同风格高速双柱 1-Shot 基准（`M0 → T1–T5` 带宽均误 `38.6% → 3.1%`，独立盲测 `T4 -1.2% / T5 +2.2%`）；
+5. **V2.3.1 核心升级 · 7 类原生 PDK 规则直读 + 6 合 1 正交 Test-Key + 5 角温漂与真实硅片闭环（`backend/pdk_parasitic_db.py`）**：
+   - **三路自适应建库与显式 EMX 选择器**：先按「是否加密（含 `#beginHide / use_encryption` 半加密拦截）/ 文件格式 / 6 大物理域覆盖率 / 可解释性」自动分流为 **路径 1 直读解析**、**路径 2 混合标定**、**路径 3 6 合 1 正交 Test-Key**；现已原生直读 **7 类明文规则**（`EMX .proc` 主/副角与 `.s2p` 锚定、`Assura procfile+p2lvsfile`、`Calibre xRC rules` 直读 2D 场解电容、`Quantus .ict`、`.ircx`、`.itf`、RC 表）并支持绑定目标 PDK `.layermap`；
+   - **5 角温漂与 Spectre 实测 0 报错可运行子电路**：支持 `TYPICAL / CMAX / CMIN / RCMAX / RCMIN` 5 个 BEOL 工艺角 × 温度（`tc1/tc2` + `model acs_r_tnom25 resistor tnom=25`）、Planar/FinFET CPE 防双计、串联共扩散拼管自动识别、`DUMMY_TIED` 绑死管跳过、Spectre `multi=` 倍率与 `(...)*1e-15` 零报错语法；
+   - **180nm 真实 Calibre xRC `R+C+CC` + Spectre `APS conservative` 闭环实证**：在两颗真实 180nm 版图（42-MOS 折叠共源共栅运放 `AMP_2ND`、29-MOS 动态比较器 `COMP`，LVS=`CORRECT`、`-pdb -rcc` 化简全关含电源地）上实测，零版图 Mode 1 使运放 6 组 `CL (10/50/200 fF) × 温度 (25/110 °C)` 的 `f_-3dB` 误差从纯前仿 `+5.1% ~ +9.7%` 压至 **`-0.34% ~ -0.01%`**、`GBW` 误差 **`-0.89% ~ -0.49%`**、`dcOp` 偏差 `< 0.01%`（单网中位误差 `C ~30%` / `R 22–25%`）；反例拿功能电路 `COMP.spf` 走传统 1-Shot 反提会亮红灯告警并导致迁移误差飙升至 **`421.3%`**；同时保留 28nm 同风格高速双柱 1-Shot 基准（`M0 → T1–T5` 均误 `38.6% → 3.1%`，盲测 `T4 -1.2% / T5 +2.2%`）；
 6. **无 AI 确定性算力 + 独立只读监理（2 轮熔断）**：内置 **4 工艺角 `/dev/shm + nutbin + ahdllibdir` 并发加速签核模板**（默认 `Dry-Run` 预览，严锁 `APS conservative` 零 `altergroup`）；第三方只读监理自动拦截假后仿、容差放水与 Calibre ERC 软连接，连卡 2 轮熔断交还工程师拍板。
 
 ---
@@ -68,7 +68,7 @@ python3 examples/case2_supervisor_fake_postsim_fuse/run_case2_repro.py
 ```bash
 python3 backend/acs_selfcheck.py          # 7 段式 0-PDK 黄金自检 (~36 ms)
 python3 backend/acs_server.py --host 127.0.0.1 --port 8765
-python3 scripts/verify_public_release.py  # 全量 20 项单测 + 12 工具 MCP 实测 + 零 NDA 泄露门禁
+python3 scripts/verify_public_release.py  # 全量 24 项单测 + 12 工具 MCP 实测 + 零 NDA 泄露门禁
 ```
 
 标准 MCP 客户端配置（详见 [保姆级说明书第 10.4 节](docs/USER_MANUAL_ZH.md#104-挂载为标准-mcp-工具antigravity--claude-code--cursor--dsh-通用)）：

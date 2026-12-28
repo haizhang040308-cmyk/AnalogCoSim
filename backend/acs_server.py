@@ -1870,6 +1870,18 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                     n_preset = str(body.get("netlist_preset") or "").strip().lower()
                     preset_map = {
                         "demo_180nm_ota": DEMO_SPICE_CURRENT_REUSE_180NM,
+                        "demo_180nm_folded_cascode": (
+                            "// 180nm Folded-Cascode OTA (Spectre multi= + abutment + DUMMY_TIED)\n"
+                            "simulator lang=spectre\n"
+                            "subckt AMP_2ND_DEMO (AVDD18 AVSS VINP VINN VO VBP VBN)\n"
+                            "  MDMY (AVSS AVSS AVSS AVSS) nch w=8u l=2u multi=2 nf=1\n"
+                            "  M_INP (net8 VINP vtail AVSS) nch w=6u l=2u multi=4 nf=1\n"
+                            "  M_INN (net10 VINN vtail AVSS) nch w=6u l=2u multi=4 nf=1\n"
+                            "  M_CAS1 (VO VBN net8 AVSS) nch w=4u l=2u multi=2 nf=1\n"
+                            "  M_LD_T (VO VBP n_stack_mid AVDD18) pch w=8u l=4u multi=2 nf=1\n"
+                            "  M_LD_B (n_stack_mid VBP AVDD18 AVDD18) pch w=8u l=4u multi=2 nf=1\n"
+                            "ends AMP_2ND_DEMO\n"
+                        ),
                         "demo_28nm_ch": DEMO_SPECTRE_DIFF_AMP_28NM,
                         "demo_12nm_inv_tia": DEMO_SPECTRE_FINFET_INV_TIA_12NM,
                     }

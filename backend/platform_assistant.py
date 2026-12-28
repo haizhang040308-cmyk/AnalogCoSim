@@ -163,10 +163,16 @@ KNOWLEDGE_BASE: Dict[str, Dict[str, str]] = {
         "advice": "在「🔌 连接服务器」页保持勾选「🛡️ 安全干跑预览 (Dry-Run)」点击按钮 ④ 即可先审查完整脚本，确认无误再取消勾选实跑。",
     },
     "PDK_V2_THREE_PATH_TESTKEY": {
-        "title": "V2.0 三路自适应 PDK 寄生建库 + 6 合 1 正交 Test-Key + 三档几何解耦预测",
-        "meaning": "针对旧版 1-Shot 绑定固定网名及普通功能电路 .spf 混入随机布线耦合的问题，V2.0 先按「是否加密 / 文件格式 / 6 域覆盖率 / 可解释性」将 PDK 自动分流为：① 完全可读直读解析、② 部分可读混合标定、③ 加密/不可读走 6 合 1 正交 Test-Key（多 W/nf MOS、两长两宽金属线、3 间距侧耦合、跨层交叠、两数量通孔链、无源阵列，1 次 Calibre xRC 或 StarRC PEX 解耦纯工艺基底），过强制精度验证门禁后汇入统一工艺寄生数据库。",
-        "impact": "彻底把纯工艺物理参数（Φ_PDK）与具体电路布线几何（G_Layout）解耦，修复任意电路 .spf 反演 0 参数问题，并按设计阶段诚实提供三档预测：模式 1 任意 SPICE 原理图下界+布线包络、模式 2 画布 Floorplan 预布线、模式 3 实际版图几何秒级复算。",
-        "advice": "打开顶部「⚡ 前仿试算台」切到「🏗️ 新工艺建库 & 任意电路预测 (推荐 · Test-Key)」，即可体验 3 路扫描、一键导出/查看 Test-Key GDS、反演入库、精度门禁验收与任意 SPICE 网表预测。",
+        "title": "V2.3.1 三路自适应 PDK 建库 + 7 类原生规则直读 + 6 合 1 正交 Test-Key + 5 角温漂预测",
+        "meaning": "先按「是否加密（含 #beginHide / use_encryption 半加密拦截）/ 文件格式 / 6 域覆盖率 / 可解释性」自动分流为：① 完全可读直读解析、② 部分可读混合标定、③ 加密/不可读走 6 合 1 正交 Test-Key（1 次 Calibre xRC 或 StarRC PEX 解耦纯工艺基底）。现已原生直读 7 类规则文件：ITF、iRCX、EMX .proc（支持手动指定主/副角 .proc 与 .s2p 锚定）、Quantus .ict、Assura procfile+p2lvsfile、Calibre xRC rules（直读 2D 场解电容与 TC1/TC2）及 RC 表，并支持绑定目标 PDK .layermap；预测端支持 5 个 BEOL 工艺角（TYPICAL/CMAX/CMIN/RCMAX/RCMIN）× 温度漂移（tc1/tc2 + model acs_r_tnom25 resistor tnom=25）、Planar/FinFET CPE 防双计、串联共扩散拼管识别、电源绑死 Dummy 跳过与 Spectre multi= 倍率解析，生成网表已在真实 Spectre 25.1 验证零报错直接可跑。",
+        "impact": "彻底将纯工艺物理参数（Φ_PDK）与具体电路布线几何（G_Layout）解耦；在 180nm 真实 Calibre xRC R+C+CC 闭环中，零版图输入的运放（AMP_2ND）在 6 组负载×温度（10/50/200 fF × 25/110 °C）Spectre APS conservative 下 f_-3dB 误差压至 -0.34% ~ -0.01%、GBW 误差 -0.89% ~ -0.49%（传统纯前仿虚高 +5% ~ +10%）。",
+        "advice": "点下方卡片直达「🏗️ 新工艺建库 & 任意电路预测 (推荐 · Test-Key)」，可选择 8 组内置工艺规则示例或手动指定本地/服务器 .proc / rules / procfile / .layermap 立即体验。",
+    },
+    "SILICON_180NM_CLOSED_LOOP": {
+        "title": "180nm 实测闭环与「为什么不能拿功能电路直接跨模块反提」",
+        "meaning": "我们在真实 180nm 两颗电路（42-MOS 折叠共源共栅运放 AMP_2ND 与 29-MOS 动态比较器 COMP）上完成了 LVS=CORRECT + 真 R+C+CC Calibre xRC 后提（关化简、含电源地）+ Spectre APS conservative 闭环：直接读 PDK 规则时，零版图运放 6 组负载×温度带宽误差 < 0.4%、GBW 误差 < 0.9%、直流工作点偏差 < 0.01%。而如果故意拿比较器 COMP 的真实 .spf 走传统 1-Shot 反推工艺参数再套给运放，程序会先亮红灯告警「布线污染风险高」，强行迁移后电容中位误差会从 31.8% 飙升至 421.3%。",
+        "impact": "实证普通功能电路 .spf 里混入了该电路特有的绕线耦合，不能直接当成纯工艺参数跨拓扑迁移；明文 PDK 直读或加密 PDK 的 6 合 1 正交 Test-Key 才是稳健路线。",
+        "advice": "跨新工艺或异构电路预测时，请始终走「🏗️ 新工艺建库 & 任意电路预测」标签页（明文规则直读或 6 合 1 正交 Test-Key），切勿直接忽略布线混叠红灯。",
     },
 }
 
@@ -207,7 +213,8 @@ def _match_knowledge_hits(question: str, ui_context: Dict[str, Any]) -> List[Dic
         (["基底", "标定", "母模", "零样本", "泛化", "跨电路", "古法", "LPE=0", "BFS", "CTLE", "TIA", "CASCODE", "T4", "T5", "盲测", "CHERRY", "AUTO_SPAN", "自动线长"], "PDK_BASIS_ZERO_SHOT"),
         (["2.5D", "电感", "并回", "主画布", "开槽", "PGS", "峰化", "T-COIL", "TCOIL", "八角"], "INDUCTOR_25D_APPLET"),
         (["DEV/SHM", "SHM", "NUTBIN", "AHDLLIBDIR", "ALTERGROUP", "4工艺角", "四工艺角", "并发加速", "多角加速"], "FAST_4CORNER_SIGNOFF"),
-        (["三路", "TEST-KEY", "TESTKEY", "测试结构", "正交", "ITF", "ICT", "加密", "混合标定", "精度验证", "布线混叠", "0个参数", "0 参数", "任意网表", "CALIBRE XRC", "XRC"], "PDK_V2_THREE_PATH_TESTKEY"),
+        (["三路", "TEST-KEY", "TESTKEY", "测试结构", "正交", "ITF", "ICT", "IRCX", "ASSURA", "PROCFILE", "P2LVS", "EMX", ".PROC", "LAYERMAP", "温漂", "TC1", "RCMAX", "工艺角", "加密", "BEGINHIDE", "混合标定", "精度验证", "串联", "共扩散", "DUMMY", "0个参数", "0 参数", "任意网表", "CALIBRE XRC", "XRC", "新工艺建库"], "PDK_V2_THREE_PATH_TESTKEY"),
+        (["180NM", "421%", "421.3", "布线混叠", "布线污染", "跨模块反提", "比较器", "AMP_2ND", "闭环实测"], "SILICON_180NM_CLOSED_LOOP"),
     ]
     if not hits:
         for kws, code in keyword_map:
@@ -496,9 +503,16 @@ def answer_platform_question(
             "- **③ 阶段 3 · 授权精优落片 + 第三方监理签核**：左侧给目标模块选 `ROUTE_ONLY/FULL_EDIT`，AI 按意图与五条底线落片，右侧「🛡️ 监理」严锁 `APS conservative` 与 2 轮熔断。\n"
             f"- **{'✅' if has_surr else '④'} 阶段 4 · 真提取 `.spf` 反标压缩成紧凑前仿 RC**：在「🔥 全套RCC」{'（已载入实测 .spf）' if has_spf else '拖入 .spf 或直接按当前热点'}点「⚡ 一键反标前仿RC」，瞬间导出开关代理网表回代前仿提速（多工艺角全量签核可在服务器页点按钮 ④ 用 `/dev/shm + nutbin` 并发跑 `APS conservative`）。\n"
             "- **⑤ 阶段 5 · 同画布 2.5D 电感/T-Coil 小程序**：切到「🧲 电感/T-Coil」可实时逐层预演 2.5D 开槽地屏蔽 + 八角主线圈，点「📥 一键并回主画布 (Ctrl+Z)」直接落入全片画布并刷新磁耦合表。\n"
-            "- **⑥ 进阶 · AI 1-Shot 跨电路基底泛化**：打开顶部「⚡ 前仿试算台 → 🧬 跨电路基底泛化」，基于 M0 标定基底零样本预测 T1–T5（3 横向校验 + 2 独立盲测均值 `1.7%`，5 路均误 `3.1%`），并支持粘贴自定义 `.spf` 实时反演。"
+            "- **⑥ 进阶 · V2.3.1 新工艺建库 & 任意电路预测（推荐）**：打开顶部「⚡ 前仿试算台 → 🏗️ 新工艺建库 & 任意电路预测」，原生直读 7 类 PDK 规则（含 EMX `.proc` / Assura `procfile+p2lvsfile` / Calibre xRC `rules` / Quantus `.ict` / `.ircx` / `.itf`）或生成 6 合 1 正交 Test-Key，支持 5 角温漂与 Spectre 零报错可运行子电路导出（180nm 真实闭环 6 工况带宽误差 `< 0.4%`）。"
         )
         proposed_actions.extend([
+            {
+                "action_id": "guide_step_v2db",
+                "type": "ui_navigate",
+                "risk": "READ_ONLY",
+                "label": "🏗️ 打开「V2.3.1 新工艺建库 & 任意电路预测 (Test-Key / EMX)」",
+                "params": {"modal": "presim", "presim_tab": "v2db"},
+            },
             {
                 "action_id": "guide_step1_tighten",
                 "type": "auto_tighten_floorplan",
@@ -551,6 +565,16 @@ def answer_platform_question(
                 },
                 "sim_precision": "APS_CONSERVATIVE",
             },
+        })
+
+    if any(k in q_low for k in ("test-key", "testkey", "新工艺建库", "三路", "emx", ".proc", "assura", "procfile", "xrc", "ircx", "ict", "温漂", "工艺角", "421", "布线混叠", "布线污染", "任意网表", "闭环")):
+        proposed_actions = [a for a in proposed_actions if (a.get("params") or {}).get("presim_tab") != "v2db"]
+        proposed_actions.insert(0, {
+            "action_id": "nav_presim_v2db",
+            "type": "ui_navigate",
+            "risk": "READ_ONLY",
+            "label": "🏗️ 直达「V2.3.1 新工艺建库 & 任意电路预测 (EMX / 7类规则 / Test-Key)」",
+            "params": {"modal": "presim", "presim_tab": "v2db"},
         })
 
     if any(k in q_low for k in ("auto", "收紧", "紧缩", "试算台", "前仿试算", "预估寄生")):

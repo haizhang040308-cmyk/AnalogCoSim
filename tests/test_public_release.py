@@ -1003,6 +1003,56 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
         self.assertIn(b"\r\n", raw_bat)
         raw_bat.decode("ascii")  # pure ASCII
 
+    def test_18_v231_assistant_ui_and_pages_alignment(self):
+        from backend.platform_assistant import answer_platform_question
+        from backend.acs_mcp_server import SERVER_INFO
+        from backend.pdk_parasitic_db import build_default_unified_db, predict_circuit_from_unified_db
+
+        # 1. MCP version bumped to 2.3.1
+        self.assertEqual(SERVER_INFO["version"], "2.3.1")
+
+        # 2. Assistant knows V2.3.1 7-parser / EMX / 180nm closed-loop and routes straight to v2db tab
+        ans = answer_platform_question(
+            "怎么用 V2.3 新工艺建库直读 EMX .proc / Assura / Calibre xRC 规则？",
+            {}, {}, {"drifts": [], "gate_status": {"blocks": {}}, "briefing": {}},
+        )
+        self.assertTrue(ans["ok"])
+        self.assertIn("Assura", ans["answer_md"])
+        self.assertEqual((ans["proposed_actions"][0].get("params") or {}).get("presim_tab"), "v2db")
+
+        ans_loop = answer_platform_question(
+            "为什么拿比较器 1-Shot 跨模块反提会布线污染到 421.3%？",
+            {}, {}, {"drifts": [], "gate_status": {"blocks": {}}, "briefing": {}},
+        )
+        self.assertIn("421.3%", ans_loop["answer_md"])
+
+        # 3. Mode 1 exposes skipped_dummies & abutted_net_count aligned with UI badges
+        db = build_default_unified_db("180nm")
+        folded_ckt = "\n".join([
+            "subckt AMP_2ND_DEMO (AVDD18 AVSS VINP VINN VO VBP VBN)",
+            "  MDMY (AVSS AVSS AVSS AVSS) nch w=8u l=2u multi=2 nf=1",
+            "  M_LD_T (VO VBP n_stack_mid AVDD18) pch w=8u l=4u multi=2 nf=1",
+            "  M_LD_B (n_stack_mid VBP AVDD18 AVDD18) pch w=8u l=4u multi=2 nf=1",
+            "ends AMP_2ND_DEMO",
+        ])
+        pred = predict_circuit_from_unified_db(db, mode="SCHEMATIC_ONLY", spice_netlist=folded_ckt)
+        self.assertEqual(pred["skipped_dummies"], 1)
+        self.assertGreaterEqual(pred["abutted_net_count"], 1)
+        self.assertNotIn("AVDD18", [n["net"] for n in pred["nets"]])
+        self.assertNotIn("AVSS", [n["net"] for n in pred["nets"]])
+
+        # 4. Web UI & GitHub Pages consistency checks (0 stale V2.1 offline syntax, PDK scaling live)
+        web_txt = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("clearV2ManualInputs()", web_txt)
+        self.assertIn("demo_180nm_folded_cascode", web_txt)
+        self.assertIn("model acs_r_tnom25 resistor tnom=25", web_txt)
+        self.assertIn("V2.3新工艺/EMX", web_txt)
+
+        pages_txt = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("V2.3.1", pages_txt)
+        self.assertIn("const rScale = (m.rsh * m.rcR)", pages_txt)
+        self.assertIn("model acs_r_tnom25 resistor tnom=25", pages_txt)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

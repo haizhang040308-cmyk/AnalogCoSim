@@ -5,7 +5,7 @@ verify_public_release.py — One-Click Public Release Verification Gate for Anal
 
 Runs in order:
   1. Python stdlib bytecode compilation check across backend/
-  2. 6-Stage Zero-PDK Golden Self-Check
+  2. 7-Stage Zero-PDK Golden Self-Check
   3. Reproducible Open Benchmarks (Case 1 & Case 2)
   4. Standalone GitHub Pages Demo Snapshot refresh
   5. Complete automated unittest suite (including MCP stdio, live HTTP 403, and 0-leak scan)
@@ -40,7 +40,7 @@ def main():
         sys.exit(1)
     print("[PASS] backend/ bytecode compilation clean")
 
-    run_step("6-Stage 0-PDK Golden Self-Check", [sys.executable, "backend/acs_selfcheck.py"])
+    run_step("7-Stage 0-PDK Golden Self-Check", [sys.executable, "backend/acs_selfcheck.py"])
     run_step("Case 1 Open Repro (130nm PEX Ablation)", [sys.executable, "examples/case1_130nm_wideband_pex_ablation/run_case1_repro.py"])
     run_step("Case 2 Open Repro (Supervisor 2-Round Fuse + T-Coil)", [sys.executable, "examples/case2_supervisor_fake_postsim_fuse/run_case2_repro.py"])
     run_step("Refresh Standalone Interactive Demo Snapshot", [
