@@ -756,6 +756,103 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
         self.assertEqual(v_dual["extreme_corner_check"]["status"], "PASS")
         self.assertEqual(v_dual["extreme_corner_check"]["temp_c"], 110.0)
 
+    def test_15e_v22_emx_proc_ircx_topdown_itf_and_layermap(self):
+        from backend.pdk_parasitic_db import (
+            DEMO_EMX_PROC_180NM,
+            DEMO_IRCX_180NM,
+            DEMO_ITF_180NM,
+            generate_orthogonal_testkey_coupon,
+            scan_pdk_parasitic_sources,
+        )
+
+        # 1. Top-down nested-brace ITF (TOP_OF_CHIP + nested variation block before RPSQ/CRT1)
+        top_down_itf = "\n".join([
+            "TECHNOLOGY = sample_180nm",
+            "DIELECTRIC PASS { THICKNESS=1.20 ER=4.2 }",
+            "CONDUCTOR M4 { THICKNESS=1.50 POLYNOMIAL_BASED_THICKNESS_VARIATION { DENSITY_POLYNOMIAL_ORDERS { 1 2 } } WMIN=1.0 SMIN=1.0 RPSQ=0.036 CRT1=0.0037 }",
+            "DIELECTRIC IMD34 { THICKNESS=1.10 ER=4.0 }",
+            "CONDUCTOR M3 { THICKNESS=0.53 WMIN=0.28 SMIN=0.28 RPSQ=0.072 CRT1=0.0035 }",
+            "DIELECTRIC IMD23 { THICKNESS=0.88 ER=4.1 }",
+            "CONDUCTOR M2 { THICKNESS=0.53 WMIN=0.28 SMIN=0.28 RPSQ=0.075 CRT1=0.0035 }",
+            "DIELECTRIC IMD12 { THICKNESS=0.85 ER=4.1 }",
+            "CONDUCTOR M1 { THICKNESS=0.53 POLYNOMIAL_BASED_THICKNESS_VARIATION { COEFF { 0.01 } } WMIN=0.23 SMIN=0.23 RPSQ=0.082 CRT1=0.0034 }",
+            "DIELECTRIC PMD { THICKNESS=0.85 ER=4.1 }",
+            "VIA VIA1 { FROM=M1 TO=M2 RPV=4.6 CRT1=0.0020 }",
+        ])
+        r_td = scan_pdk_parasitic_sources(inline_files={"topdown_180.itf": top_down_itf}, pdk_id="180nm")
+        self.assertEqual(r_td["route"], "HYBRID_CALIBRATION")
+        self.assertGreaterEqual(r_td["criteria_checks"]["parse_confidence"], 0.90)
+        self.assertIn("TOP_DOWN_REVERSED", " ".join(r_td["db"]["meta"]["calibration_sources"]))
+        self.assertAlmostEqual(r_td["db"]["beol_layers"]["M1"]["r_sq_ohm"], 0.082, places=3)
+        self.assertAlmostEqual(r_td["db"]["beol_layers"]["M4"]["r_sq_ohm"], 0.036, places=3)
+        self.assertGreater(
+            r_td["db"]["beol_layers"]["M1"]["c_area_ff_um2"],
+            r_td["db"]["beol_layers"]["M4"]["c_area_ff_um2"],
+        )
+
+        # 2. Plaintext .ircx (auto-corner RCMAX + heights + direct TC1 + vias)
+        r_ircx = scan_pdk_parasitic_sources(inline_files={"sample_rcworst.ircx": DEMO_IRCX_180NM}, pdk_id="180nm")
+        self.assertEqual(r_ircx["route"], "HYBRID_CALIBRATION")
+        self.assertEqual(r_ircx["corner"], "RCMAX")
+        self.assertAlmostEqual(r_ircx["db"]["beol_layers"]["M1"]["r_sq_ohm"], 0.098, places=3)
+        self.assertAlmostEqual(r_ircx["db"]["beol_layers"]["M1"]["tc1_per_c"], 0.0034, places=4)
+        self.assertGreater(
+            r_ircx["db"]["beol_layers"]["M1"]["c_area_ff_um2"],
+            r_ircx["db"]["beol_layers"]["M4"]["c_area_ff_um2"],
+        )
+        self.assertAlmostEqual(r_ircx["db"]["vias"]["VIA1"]["r_via_ohm"], 5.4, places=2)
+
+        # 3. Plaintext EMX .proc (nested table(width)/table(spacing) + dtemp TCR + calibration_cmd)
+        r_emx = scan_pdk_parasitic_sources(inline_files={"sample_180.proc": DEMO_EMX_PROC_180NM}, pdk_id="180nm")
+        self.assertEqual(r_emx["route"], "HYBRID_CALIBRATION")
+        self.assertIn("EMX_PROC", r_emx["criteria_checks"]["recognized_formats"])
+        self.assertAlmostEqual(r_emx["db"]["beol_layers"]["M1"]["r_sq_ohm"], 0.080, delta=0.003)
+        self.assertAlmostEqual(r_emx["db"]["beol_layers"]["M1"]["tc1_per_c"], 0.0034, places=4)
+        self.assertFalse(r_emx["emx_config"]["primary_encrypted"])
+        self.assertIn("EMX_BIN", r_emx["emx_config"]["calibration_cmd"])
+        self.assertIn("sample_180.proc", r_emx["emx_config"]["calibration_cmd"])
+
+        # 4. Explicit encrypted EMX .proc + corner2 .proc + Touchstone .s2p attachment
+        tmp_dir = pathlib.Path(tempfile.mkdtemp(prefix="acs_v22_test_"))
+        try:
+            p1 = tmp_dir / "typical_enc.proc"
+            p2 = tmp_dir / "rcmax_enc.proc"
+            p1.write_bytes(b"EMX_ENC\x00\x01\x02BINARY_STACK_TYP")
+            p2.write_bytes(b"EMX_ENC\x00\x03\x04BINARY_STACK_RCMAX")
+            s2p_txt = (CASE1_DIR / "ind_pk_typical.s2p").read_text(encoding="utf-8")
+            r_enc = scan_pdk_parasitic_sources(
+                pdk_id="12nm",
+                emx_proc_path=str(p1),
+                emx_proc_corner2_path=str(p2),
+                sparam_texts={"ind_pk_typical.s2p": s2p_txt},
+            )
+            self.assertEqual(r_enc["route"], "TESTKEY_PEX")
+            self.assertTrue(r_enc["emx_config"]["primary_encrypted"])
+            self.assertIn("typical_enc.proc", r_enc["emx_config"]["calibration_cmd"])
+            self.assertIn("rcmax_enc.proc", r_enc["emx_config"]["calibration_cmd"])
+            self.assertIn("ind_pk_typical.s2p", r_enc["emx_passives"])
+            self.assertGreater(r_enc["emx_passives"]["ind_pk_typical.s2p"]["at_f0"]["L_pH"], 10.0)
+
+            # 5. Multi-stack directory collision guard + LayerMap GDS binding
+            pdk_d = tmp_dir / "multi_pdk"
+            pdk_d.mkdir()
+            (pdk_d / "optA_typical.itf").write_text(DEMO_ITF_180NM, encoding="utf-8")
+            (pdk_d / "optB_rcmax.itf").write_text(DEMO_ITF_180NM.replace("0.080", "0.105"), encoding="utf-8")
+            (pdk_d / "tech.map").write_text("M1 drawing 41 0\nM2 drawing 42 0\nVIA1 drawing 61 0\n", encoding="utf-8")
+            r_dir = scan_pdk_parasitic_sources(pdk_dir=str(pdk_d), pdk_id="180nm", corner="TYPICAL")
+            self.assertEqual(len(r_dir["candidate_stack_files"]), 2)
+            self.assertAlmostEqual(r_dir["db"]["beol_layers"]["M1"]["r_sq_ohm"], 0.080, places=3)
+            self.assertEqual(r_dir["layermap_count"], 3)
+            self.assertEqual(r_dir["db"]["gds_layer_map"]["41:0"], "M1")
+            tk_map = generate_orthogonal_testkey_coupon(
+                pdk_profile={"pdk_id": "180nm", "gds_layer_map": r_dir["db"]["gds_layer_map"]},
+                pdk_id="180nm",
+                include_gds_b64=False,
+            )
+            self.assertTrue(tk_map["ok"])
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
     def test_16_repro_scripts_and_standalone_snapshot(self):
         for script in (CASE1_DIR / "run_case1_repro.py", CASE2_DIR / "run_case2_repro.py"):
             r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=15)

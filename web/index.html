@@ -1810,15 +1810,33 @@
             <select id="v2ScanPreset" class="mini-sel" style="flex:1;" onchange="onV2PresetChange()">
               <option value="demo_180nm_itf_hybrid" selected>示例 A · 180nm 明文 ITF（含 CRT1 温漂 · 路径 2 混合标定）</option>
               <option value="demo_180nm_readable_full">示例 B · 180nm 全可读规则表（6/6 域 → 路径 1 直读解析）</option>
-              <option value="demo_28nm_encrypted_testkey">示例 C · 28nm 加密 .nxtgrd/.xrc（不可读 → 路径 3 Test-Key）</option>
-              <option value="demo_12nm_partial_hide_itf">示例 D · 12nm 半加密 ITF (#beginHide / use_encryption → 路径 3)</option>
-              <option value="custom_input">自定义 · 扫描本地 PDK 目录或粘贴 ITF/ICT/RC 规则文本</option>
+              <option value="demo_180nm_emx_proc">示例 C · 180nm 明文 EMX .proc（width 表 + dtemp 温漂 → 路径 2）</option>
+              <option value="demo_180nm_ircx_rcmax">示例 D · 180nm 明文 .ircx（rcworst 角 + TC1 → 路径 2）</option>
+              <option value="demo_28nm_encrypted_testkey">示例 E · 28nm 加密 .nxtgrd/.xrc（不可读 → 路径 3 Test-Key）</option>
+              <option value="demo_12nm_partial_hide_itf">示例 F · 12nm 半加密 ITF (#beginHide / use_encryption → 路径 3)</option>
+              <option value="custom_input">自定义 · 手动指定 EMX .proc / 规则文件 / 本地目录或选文件导入</option>
             </select>
-            <button class="btn btn-green" style="padding:3px 10px;font-size:11px;" onclick="runV2ScanSources()">🔍 扫描路由</button>
+            <button class="btn btn-green" style="padding:3px 10px;font-size:11px;" onclick="runV2ScanSources()">🔍 扫描解析</button>
+          </div>
+          <div style="background:#070e1d;border:1px solid #1e3354;border-radius:6px;padding:6px 7px;margin-bottom:6px;font-size:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;color:#93c5fd;font-weight:700;">
+              <span>🧲 手动指定 EMX .proc / 规则文件 / LayerMap（防多套金属栈串台）</span>
+              <label class="btn" style="padding:1px 7px;font-size:10px;border-color:#38bdf8;color:#bae6fd;cursor:pointer;margin:0;">
+                📂 本地选文件(.proc/.itf/.ircx/.map/.s2p)
+                <input type="file" id="v2LocalFilePicker" multiple accept=".proc,.itf,.ircx,.ict,.map,.layermap,.s2p,.s3p,.tbl,.txt" style="display:none;" onchange="onV2LocalFilesPicked(this)" />
+              </label>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+              <input type="text" id="v2EmxProcInput" placeholder="主 EMX .proc 路径（明文直读 / 加密自动绑标定脚本）" style="font-size:10px;padding:3px 6px;" />
+              <input type="text" id="v2EmxProc2Input" placeholder="可选：第二角 EMX .proc（如 RCMAX）" style="font-size:10px;padding:3px 6px;" />
+              <input type="text" id="v2RuleFileInput" placeholder="可选：单份 .itf / .ircx / .ict 规则文件路径" style="font-size:10px;padding:3px 6px;" />
+              <input type="text" id="v2LayermapInput" placeholder="可选：目标 PDK .map / .layermap 路径" style="font-size:10px;padding:3px 6px;" />
+            </div>
+            <div id="v2PickedFilesHint" style="margin-top:3px;color:#86efac;font-size:9.8px;"></div>
           </div>
           <div id="v2CustomInputRow" style="display:none;margin-bottom:6px;">
-            <input type="text" id="v2PdkDirInput" placeholder="可选：本地 PDK 目录路径（留空则解析下方粘贴文本）" style="width:100%;margin-bottom:4px;font-size:10.5px;" />
-            <textarea id="v2RuleTextInput" rows="3" placeholder="粘贴 ITF / ICT / 明文 RC 表（支持 CONDUCTOR/DIELECTRIC/VIA/DEVICE_LOCAL）..." style="width:100%;background:#060b16;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:5px;font-size:10px;font-family:var(--mono);"></textarea>
+            <input type="text" id="v2PdkDirInput" placeholder="可选：本地 PDK 目录路径（目录含多套栈时仅选首选并列出候选）" style="width:100%;margin-bottom:4px;font-size:10.5px;" />
+            <textarea id="v2RuleTextInput" rows="3" placeholder="或直接粘贴明文 EMX .proc / .itf / .ircx / .ict / RC 表内容..." style="width:100%;background:#060b16;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:5px;font-size:10px;font-family:var(--mono);"></textarea>
           </div>
           <div id="v2ScanResultBox" style="background:#0a1222;border:1px solid #263a5e;border-radius:6px;padding:7px 9px;font-size:10.5px;color:#cbd5e1;line-height:1.5;">点击「🔍 扫描路由」自动判别：是否加密 · 文件格式 · 6 域覆盖率 · 规则可解释性。</div>
         </div>
@@ -2162,6 +2180,25 @@ function offlineRoute(method, url, body) {
         next_action: "已完成全 6 域直接解析，可直接进入「精度验证」复核与 AnalogCoSim 预测。",
         criteria_checks: { encryption_free_count: 2, encrypted_or_binary_count: 0, recognized_formats: ["ITF", "RC_TABLE"], coverage_pct: 100.0, covered_domains: ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r", "device_local"], missing_domains: [], parse_confidence: 1.0 },
         db: { meta: { pdk_id: "180nm", route_taken: "DIRECT_PARSE", coverage_pct: 100.0, frozen_sha256: "offline_direct_01" } },
+      };
+    }
+    if (preset === "demo_180nm_emx_proc") {
+      return {
+        ok: true, pdk_id: "180nm", corner: "TYPICAL", route: "HYBRID_CALIBRATION",
+        route_label: "路径 2 · 明文 EMX .proc 直读 -> 混合标定（金属栈/温漂/过孔已直读，缺器件局部）",
+        next_action: "已从用户指定 EMX .proc 解析 83% 物理域（含 width 表与 dtemp 温漂）；缺项 [device_local] 用 Test-Key 补齐。",
+        emx_config: { proc_primary: "stack_180nm_typical.proc", primary_encrypted: false, calibration_cmd: "emx ACS_EMX_CAL_COUPON.gds ACS_EMX_CAL_COUPON stack_180nm_typical.proc ..." },
+        criteria_checks: { encryption_free_count: 1, encrypted_or_binary_count: 0, permission_denied_count: 0, recognized_formats: ["EMX_PROC"], coverage_pct: 83.3, covered_domains: ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r"], missing_domains: ["device_local"], parse_confidence: 0.96, has_emx_proc: true },
+        db: { meta: { pdk_id: "180nm", corner: "TYPICAL", route_taken: "HYBRID_CALIBRATION", coverage_pct: 83.3, frozen_sha256: "offline_emx_proc" } },
+      };
+    }
+    if (preset === "demo_180nm_ircx_rcmax") {
+      return {
+        ok: true, pdk_id: "180nm", corner: "RCMAX", route: "HYBRID_CALIBRATION",
+        route_label: "路径 2 · 明文 .ircx (RCMAX) 直读 -> 混合标定",
+        next_action: "已从 .ircx 解析 83% 物理域（含显式高度/厚度与 TC1/TC2）；缺项 [device_local] 用 Test-Key 补齐。",
+        criteria_checks: { encryption_free_count: 1, encrypted_or_binary_count: 0, permission_denied_count: 0, recognized_formats: ["IRCX"], coverage_pct: 83.3, covered_domains: ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r"], missing_domains: ["device_local"], parse_confidence: 0.96 },
+        db: { meta: { pdk_id: "180nm", corner: "RCMAX", route_taken: "HYBRID_CALIBRATION", coverage_pct: 83.3, frozen_sha256: "offline_ircx_rcw" } },
       };
     }
     if (preset === "demo_12nm_partial_hide_itf") {
@@ -6279,14 +6316,51 @@ function onV2PresetChange() {
   if (row) row.style.display = v === "custom_input" ? "block" : "none";
 }
 
+let V2_PICKED_INLINE_FILES = {};
+
+function onV2LocalFilesPicked(inp) {
+  const files = Array.from((inp && inp.files) || []);
+  if (!files.length) return;
+  V2_PICKED_INLINE_FILES = {};
+  const hint = document.getElementById("v2PickedFilesHint");
+  const names = [];
+  let done = 0;
+  files.forEach(f => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      V2_PICKED_INLINE_FILES[f.name] = String(reader.result || "");
+      names.push(`${f.name} (${f.size} B)`);
+      done += 1;
+      if (done === files.length) {
+        if (hint) hint.textContent = "已载入本地文件：" + names.join(" · ") + "（点击「🔍 扫描解析」生效）";
+        const sel = document.getElementById("v2ScanPreset");
+        if (sel) sel.value = "custom_input";
+        onV2PresetChange();
+      }
+    };
+    reader.readAsText(f);
+  });
+}
+
 async function runV2ScanSources() {
   try {
     const preset = (document.getElementById("v2ScanPreset") || {}).value || "demo_180nm_itf_hybrid";
-    const payload = { preset };
-    if (preset === "custom_input") {
-      payload.preset = "";
+    const emxProcPath = ((document.getElementById("v2EmxProcInput") || {}).value || "").trim();
+    const emxProc2Path = ((document.getElementById("v2EmxProc2Input") || {}).value || "").trim();
+    const ruleFilePath = ((document.getElementById("v2RuleFileInput") || {}).value || "").trim();
+    const layermapPath = ((document.getElementById("v2LayermapInput") || {}).value || "").trim();
+    const hasManual = !!(emxProcPath || emxProc2Path || ruleFilePath || layermapPath || Object.keys(V2_PICKED_INLINE_FILES).length);
+    const payload = {
+      preset: (preset === "custom_input" || hasManual) ? "" : preset,
+      emx_proc_path: emxProcPath,
+      emx_proc_corner2_path: emxProc2Path,
+      rule_file_path: ruleFilePath,
+      layermap_path: layermapPath,
+    };
+    if (preset === "custom_input" || hasManual) {
       payload.pdk_dir = ((document.getElementById("v2PdkDirInput") || {}).value || "").trim();
       payload.rule_text = ((document.getElementById("v2RuleTextInput") || {}).value || "").trim();
+      payload.inline_files = V2_PICKED_INLINE_FILES;
       payload.pdk_id = (PDK_INFO && PDK_INFO.active_pdk && PDK_INFO.active_pdk.pdk_id) || "180nm";
     }
     const res = await apiPost("/api/pdk/v2/scan_sources", payload);
@@ -6296,11 +6370,18 @@ async function runV2ScanSources() {
     const doms = ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r", "device_local"];
     const covSet = new Set(ck.covered_domains || []);
     const pills = doms.map(d => `<span style="display:inline-block;padding:1px 5px;margin:2px 3px 0 0;border-radius:4px;font-size:9.5px;border:1px solid ${covSet.has(d) ? '#22c55e' : '#64748b'};color:${covSet.has(d) ? '#86efac' : '#94a3b8'};">${covSet.has(d) ? '✓' : '○'} ${d}</span>`).join("");
+    const emxCfg = res.emx_config || {};
+    const emxHtml = emxCfg.proc_primary
+      ? `<div style="margin-top:3px;color:#7dd3fc;">🧲 已绑定 EMX <code>${escHtml(emxCfg.proc_primary)}</code>${emxCfg.proc_corner2 ? ` + <code>${escHtml(emxCfg.proc_corner2)}</code>` : ""}（${emxCfg.primary_encrypted ? "加密 · 已生成 EMX 标定命令卡" : "明文 · 已直读金属栈与温漂"}）</div>`
+      : "";
+    const permHtml = (ck.permission_denied_count || 0) > 0
+      ? `<div style="color:#fca5a5;">⚠️ 检出 ${ck.permission_denied_count} 份文件权限受限 (PermissionError)，已自动降级并跳过。</div>`
+      : "";
     const box = document.getElementById("v2ScanResultBox");
     if (box) {
       box.innerHTML = `<div style="font-weight:700;color:${routeCol};margin-bottom:3px;">${escHtml(res.route_label || res.route)}</div>` +
-        `<div>• 可读规则文件 <b>${ck.encryption_free_count || 0}</b> · 加密/二进制 <b>${ck.encrypted_or_binary_count || 0}</b> · 识别格式 <code>${escHtml((ck.recognized_formats || []).join(",") || "NONE")}</code> · 解析置信度 <b>${ck.parse_confidence ?? 0}</b></div>` +
-        `<div style="margin:3px 0;">${pills}</div>` +
+        `<div>• 可读文件 <b>${ck.encryption_free_count || 0}</b> · 加密 <b>${ck.encrypted_or_binary_count || 0}</b> · 格式 <code>${escHtml((ck.recognized_formats || []).join(",") || "NONE")}</code> · 置信度 <b>${ck.parse_confidence ?? 0}</b>${res.layermap_count ? ` · LayerMap <b>${res.layermap_count}</b> 层` : ""}</div>` +
+        `<div style="margin:3px 0;">${pills}</div>` + emxHtml + permHtml +
         `<div style="color:#94a3b8;">下一步：${escHtml(res.next_action || "")}</div>`;
     }
     return res;

@@ -60,6 +60,8 @@ from backend.pdk_rules_engine import (
     run_selectable_audit,
 )
 from backend.pdk_parasitic_db import (
+    DEMO_EMX_PROC_180NM,
+    DEMO_IRCX_180NM,
     DEMO_ITF_180NM,
     DEMO_SPECTRE_DIFF_AMP_28NM,
     DEMO_SPECTRE_FINFET_INV_TIA_12NM,
@@ -1748,6 +1750,13 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                             "rcmax_28nm.nxtgrd": "STARRC_NXTGRD ENCRYPTED BINARY RULE FILE",
                             "calibre_28nm.xrc.enc": "CALIBRE ENCRYPTED RULE DECK",
                         }
+                    elif preset == "demo_180nm_emx_proc":
+                        pdk_id = "180nm"
+                        inline_files = {"stack_180nm_typical.proc": DEMO_EMX_PROC_180NM}
+                    elif preset == "demo_180nm_ircx_rcmax":
+                        pdk_id = "180nm"
+                        corner = "RCMAX"
+                        inline_files = {"stack_180nm_rcworst.ircx": DEMO_IRCX_180NM}
                     elif preset == "demo_12nm_partial_hide_itf":
                         pdk_id = "12nm"
                         inline_files = {
@@ -1763,10 +1772,26 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                     elif str(body.get("rule_text") or "").strip():
                         fn = str(body.get("rule_filename") or "user_rules.itf").strip()
                         inline_files[fn] = str(body.get("rule_text"))
+                    if str(body.get("emx_proc_text") or "").strip():
+                        efn = str(body.get("emx_proc_filename") or "user_emx.proc").strip()
+                        inline_files[efn] = str(body.get("emx_proc_text"))
+                    sparam_texts = dict(body.get("sparam_texts") or {})
+                    if str(body.get("sparam_text") or "").strip():
+                        sfn = str(body.get("sparam_filename") or "user_ind.s2p").strip()
+                        sparam_texts[sfn] = str(body.get("sparam_text"))
                     res = scan_pdk_parasitic_sources(
-                        pdk_dir=pdk_dir, inline_files=inline_files, pdk_id=pdk_id, corner=corner
+                        pdk_dir=pdk_dir, inline_files=inline_files, pdk_id=pdk_id, corner=corner,
+                        emx_proc_path=str(body.get("emx_proc_path") or "").strip(),
+                        emx_proc_corner2_path=str(body.get("emx_proc_corner2_path") or "").strip(),
+                        rule_file_path=str(body.get("rule_file_path") or "").strip(),
+                        layermap_path=str(body.get("layermap_path") or "").strip(),
+                        sparam_texts=sparam_texts,
                     )
                     store._unified_pdk_db = res["db"]
+                    # If user explicitly specified a primary EMX .proc path, sync it into active PDK runtime memory
+                    emx_p = str((res.get("emx_config") or {}).get("proc_primary") or "").strip()
+                    if emx_p:
+                        store._user_emx_proc = emx_p
                     self._send_json(res)
                     return
 
@@ -1774,9 +1799,12 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                     import base64 as _b64
                     pdk_id = str(body.get("pdk_id") or store.get_active_pdk().get("pdk_id", "180nm"))
                     try:
-                        pdk_prof = load_pdk_profile(pdk_id, store.profiles_dir)
+                        pdk_prof = dict(load_pdk_profile(pdk_id, store.profiles_dir))
                     except Exception:
-                        pdk_prof = store.get_active_pdk()
+                        pdk_prof = dict(store.get_active_pdk())
+                    cur_db = getattr(store, "_unified_pdk_db", None) or {}
+                    if cur_db.get("gds_layer_map"):
+                        pdk_prof["gds_layer_map"] = dict(cur_db["gds_layer_map"])
                     res = generate_orthogonal_testkey_coupon(pdk_profile=pdk_prof, pdk_id=pdk_id, include_gds_b64=True)
                     if bool(body.get("load_to_canvas", False)) and res.get("gds_b64"):
                         gds_raw = _b64.b64decode(res["gds_b64"])

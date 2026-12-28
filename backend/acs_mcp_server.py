@@ -181,12 +181,17 @@ TOOL_SPECS: List[Dict[str, Any]] = [
     },
     {
         "name": "acs_scan_pdk_parasitic_route",
-        "description": "AnalogCoSim V2.0 Stage-A Three-Path PDK Scanner: inspect a PDK directory or rule text against 4 criteria (encryption, format ITF/ICT/RC-Table, 6-domain physical coverage, parse confidence) and route to DIRECT_PARSE, HYBRID_CALIBRATION, or TESTKEY_PEX.",
+        "description": "AnalogCoSim V2.2 Stage-A Three-Path PDK Scanner: inspect a PDK directory, explicit user-specified EMX .proc (primary + corner2), .itf/.ircx/.ict rule file, .map LayerMap, or .s2p/.s3p Touchstone files against 4 criteria and route to DIRECT_PARSE, HYBRID_CALIBRATION, or TESTKEY_PEX.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "pdk_dir": {"type": "string", "description": "Optional local PDK directory path."},
-                "inline_files": {"type": "object", "description": "Optional dict of {filename: text} rule snippets."},
+                "rule_file_path": {"type": "string", "description": "Optional explicit single .itf / .ircx / .ict rule file path (prevents multi-stack overwrite)."},
+                "emx_proc_path": {"type": "string", "description": "Optional user-specified primary EMX .proc file path (plaintext parsed directly; encrypted bound into EMX calibration cmd)."},
+                "emx_proc_corner2_path": {"type": "string", "description": "Optional second-corner EMX .proc path (e.g. RCMAX)."},
+                "layermap_path": {"type": "string", "description": "Optional target PDK .map / .layermap path for exact Test-Key GDS layers."},
+                "inline_files": {"type": "object", "description": "Optional dict of {filename: text} rule/EMX .proc/.ircx/.itf snippets."},
+                "sparam_texts": {"type": "object", "description": "Optional dict of {filename: s2p/s3p text} to anchor EMX passive L/Q/SRF."},
                 "pdk_id": {"type": "string", "default": "180nm"},
                 "corner": {"type": "string", "default": "TYPICAL"},
             },
@@ -361,16 +366,22 @@ def execute_mcp_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -> D
         return out
 
     if name == "acs_scan_pdk_parasitic_route":
-        pdk_dir = str(args.get("pdk_dir") or "").strip()
-        if pdk_dir:
-            chk = check_tool_call_safety("read_file", {"path": pdk_dir})
-            if not chk["allowed"]:
-                raise PermissionError(f"[{chk['rule_id']}] {chk['reason']}")
+        for pk in ("pdk_dir", "rule_file_path", "emx_proc_path", "emx_proc_corner2_path", "layermap_path"):
+            pv = str(args.get(pk) or "").strip()
+            if pv:
+                chk = check_tool_call_safety("read_file", {"path": pv})
+                if not chk["allowed"]:
+                    raise PermissionError(f"[{chk['rule_id']}] {chk['reason']}")
         return scan_pdk_parasitic_sources(
-            pdk_dir=pdk_dir,
+            pdk_dir=str(args.get("pdk_dir") or "").strip(),
             inline_files=args.get("inline_files") or {},
             pdk_id=str(args.get("pdk_id", "180nm")),
             corner=str(args.get("corner", "TYPICAL")),
+            emx_proc_path=str(args.get("emx_proc_path") or "").strip(),
+            emx_proc_corner2_path=str(args.get("emx_proc_corner2_path") or "").strip(),
+            rule_file_path=str(args.get("rule_file_path") or "").strip(),
+            layermap_path=str(args.get("layermap_path") or "").strip(),
+            sparam_texts=args.get("sparam_texts") or {},
         )
 
     if name == "acs_generate_testkey_coupon":

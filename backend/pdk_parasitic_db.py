@@ -104,7 +104,7 @@ except ImportError:
         out += _gds_rec_fb(0x04, 0x00)
         return bytes(out)
 
-from backend.pex_emx_co_inspector import parse_dspf_parasitics, parse_spice_value
+from backend.pex_emx_co_inspector import parse_dspf_parasitics, parse_spice_value, parse_touchstone_file
 
 EPS0_FF_PER_UM = 8.854187817e-3  # vacuum permittivity in fF/um
 
@@ -591,24 +591,236 @@ def _is_encrypted_or_binary(raw_bytes: bytes, filename: str = "") -> Tuple[bool,
     return False, "纯文本可读"
 
 
+def _iter_balanced_blocks(text: str, kinds: Tuple[str, ...]) -> List[Tuple[str, str, str]]:
+    """
+    Extract balanced-brace blocks `<KIND> <NAME> { ... }` cleanly even when blocks
+    contain nested sub-blocks (e.g. POLYNOMIAL_BASED_THICKNESS_VARIATION { ... }).
+    """
+    kind_pat = "|".join(re.escape(k) for k in kinds)
+    hdr_re = re.compile(rf"\b({kind_pat})\s+([^\s{{]+)\s*\{{", re.I)
+    out: List[Tuple[str, str, str]] = []
+    pos = 0
+    n = len(text)
+    while pos < n:
+        m = hdr_re.search(text, pos)
+        if not m:
+            break
+        # Skip matches inside line comments ($ / * / // / #)
+        line_start = text.rfind("\n", 0, m.start()) + 1
+        prefix = text[line_start : m.start()].lstrip()
+        if prefix.startswith(("$", "*", "//", "#", ";")):
+            pos = text.find("\n", m.end())
+            if pos < 0:
+                break
+            continue
+        kind = m.group(1).upper()
+        name = m.group(2).strip().strip("\"'")
+        i = m.end()
+        depth = 1
+        while i < n and depth > 0:
+            ch = text[i]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+            i += 1
+        body = text[m.end() : i - 1]
+        out.append((kind, name, body))
+        pos = i
+    return out
+
+
+def _strip_nested_braces(body: str) -> str:
+    """Return only top-level key=value text inside a block by removing nested `{ ... }` regions."""
+    out: List[str] = []
+    depth = 0
+    for ch in body:
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            out.append(ch)
+    return "".join(out)
+
+
+def _strip_comments_lines(text: str, comment_prefixes: Tuple[str, ...] = ("$", "//", "#", ";")) -> str:
+    cleaned: List[str] = []
+    for ln in text.splitlines():
+        s = ln.lstrip()
+        if s.startswith(comment_prefixes):
+            continue
+        # Strip inline # or // comments
+        for tok in ("//", "#"):
+            if tok in ln:
+                ln = ln.split(tok, 1)[0]
+        cleaned.append(ln)
+    return "\n".join(cleaned)
+
+
+def _looks_top_down_stack(names: List[str]) -> bool:
+    """Detect whether a foundry stack file lists upper passivation/top metals BEFORE M1/PO/PMD."""
+    if len(names) < 2:
+        return False
+    first_hi = None
+    first_lo = None
+    for idx, raw_n in enumerate(names):
+        nu = raw_n.upper()
+        if first_hi is None and (
+            nu.startswith(("PASS", "ALPA", "UTM", "TTM", "MTT", "TM", "OI", "OA"))
+            or nu in ("AP", "AL", "PAD", "M8", "M9", "M10", "M11", "M12", "M13", "METAL8", "METAL9", "METAL10")
+        ):
+            first_hi = idx
+        if first_lo is None and (
+            nu in ("M1", "MET1", "METAL1", "PO", "POLY", "GT", "AA", "OD", "PMD", "FOX", "TOX", "ILD0", "IMD0", "IMD1")
+        ):
+            first_lo = idx
+    return (first_hi is not None and first_lo is not None and first_hi < first_lo)
+
+
+def parse_layermap_text(text: str) -> Dict[str, str]:
+    """Parse standard Virtuoso/Foundry `.map` / `.layermap` text into `{'layer:dt': 'NAME'}`."""
+    gmap: Dict[str, str] = {}
+    for ln in (text or "").splitlines():
+        s = ln.strip()
+        if not s or s.startswith(("#", ";", "//", "*")):
+            continue
+        toks = s.split()
+        if len(toks) >= 4 and toks[2].isdigit() and toks[3].isdigit():
+            lname = toks[0]
+            purp = toks[1].lower()
+            key = f"{int(toks[2])}:{int(toks[3])}"
+            if purp in ("drawing", "net", "pin") or key not in gmap:
+                gmap[key] = lname
+    return gmap
+
+
+def build_emx_proc_calibration_cmd(
+    emx_proc_path: str,
+    emx_proc_corner2_path: str = "",
+    cell_name: str = "ACS_EMX_CAL_COUPON",
+    gds_name: str = "ACS_EMX_CAL_COUPON.gds",
+    emx_bin: str = "emx",
+) -> str:
+    """Generate a ready-to-run 3D EMX wire/via/inductor calibration script bound to user-specified .proc."""
+    p1 = emx_proc_path.strip() or "<USER_SPECIFIED_TYPICAL.proc>"
+    lines = [
+        "#!/usr/bin/env bash",
+        "# AnalogCoSim V2.2 — User-Specified EMX .proc Calibration Runner (50um Diff/SE Lines + Vias + Coil)",
+        "set -euo pipefail",
+        f'EMX_BIN="${{EMX_BIN:-{emx_bin}}}"',
+        f'PROC_PRIMARY="{p1}"',
+        f'GDS_FILE="{gds_name}"',
+        f'TOP_CELL="{cell_name}"',
+        "",
+        '"$EMX_BIN" "$GDS_FILE" "$TOP_CELL" "$PROC_PRIMARY" \\',
+        "  --sweep 0 60e9 --sweep-stepsize 0.5e9 -e 0.5 -t 0.5 -v 0.5 --3d=* \\",
+        '  --format=touchstone -s "${TOP_CELL}_primary.s2p"',
+    ]
+    if emx_proc_corner2_path and emx_proc_corner2_path.strip():
+        lines.extend([
+            "",
+            f'PROC_CORNER2="{emx_proc_corner2_path.strip()}"',
+            '"$EMX_BIN" "$GDS_FILE" "$TOP_CELL" "$PROC_CORNER2" \\',
+            "  --sweep 0 60e9 --sweep-stepsize 0.5e9 -e 0.5 -t 0.5 -v 0.5 --3d=* \\",
+            '  --format=touchstone -s "${TOP_CELL}_corner2.s2p"',
+        ])
+    return "\n".join(lines) + "\n"
+
+
+def attach_emx_sparam_to_db(db: Dict[str, Any], sparam_texts: Dict[str, str], f0_ghz: float = 10.0) -> Dict[str, Any]:
+    """Parse user-specified EMX .s2p/.s3p Touchstone files and attach extracted L/Q/R/SRF to Unified DB."""
+    import tempfile
+    passives = dict(db.get("emx_passives") or {})
+    attached: List[str] = []
+    for fname, raw in (sparam_texts or {}).items():
+        if not raw or not raw.strip():
+            continue
+        sfx = pathlib.Path(fname).suffix or ".s2p"
+        tmp_p = None
+        try:
+            with tempfile.NamedTemporaryFile("w", suffix=sfx, encoding="utf-8", delete=False) as tf:
+                tf.write(raw)
+                tmp_p = pathlib.Path(tf.name)
+            res = parse_touchstone_file(str(tmp_p), f0_ghz=f0_ghz)
+            if isinstance(res, dict) and (res.get("at_f0") or res.get("type")):
+                passives[fname] = {
+                    "type": res.get("type", "S2P"),
+                    "f0_ghz": f0_ghz,
+                    "at_f0": res.get("at_f0") or {},
+                    "srf_ghz": res.get("srf_ghz"),
+                    "passivity_ok": res.get("passivity_ok", True),
+                    "source": "USER_EMX_SPARAM",
+                }
+                attached.append(fname)
+        except Exception:
+            continue
+        finally:
+            if tmp_p and tmp_p.exists():
+                try:
+                    tmp_p.unlink()
+                except OSError:
+                    pass
+    db["emx_passives"] = passives
+    if attached:
+        db["meta"]["calibration_sources"] = list(db["meta"].get("calibration_sources") or []) + [
+            f"EMX S-Param ({', '.join(attached)})"
+        ]
+        db["meta"]["frozen_sha256"] = _compute_db_sha256(db)
+    return {"ok": True, "attached": attached, "emx_passives": passives, "db": db}
+
+
 def _classify_rule_format(text: str, filename: str = "") -> Tuple[str, List[str]]:
     fn = filename.lower()
     up = text.upper()
     domains: List[str] = []
 
-    is_itf = bool(re.search(r"\bCONDUCTOR\s+\S+\s*\{", up) and re.search(r"\bDIELECTRIC\s+\S+\s*\{", up))
-    is_ict = bool(re.search(r"\bCONDUCTOR\s+[\"']?\w+[\"']?\s*\{", up) and re.search(r"SHEET_RHO|DIELECTRIC_CONSTANT", up))
+    is_ircx = bool(
+        fn.endswith(".ircx")
+        or ("SECTION[RC SPICE INFORMATION]" in up)
+        or (re.search(r"^\s*\[DECLARATION\]", up, re.M) and "CORNER" in up and "LAYER" in up)
+    )
+    is_emx_proc = bool(
+        fn.endswith(".proc")
+        or (
+            re.search(r"^\s*ASSUME\s+(MICRONS|OHMS/SQ|OHMS/VIA|S/M)", up, re.M)
+            and re.search(r"^\s*(CONDUCTOR|LAYER|VIA)\s+", up, re.M)
+        )
+    )
+    is_sparam = bool(fn.endswith((".s2p", ".s3p", ".s4p")) or re.search(r"^#\s*(GHZ|MHZ|HZ)\s+S\s+", up, re.M))
+    is_itf = (not is_ircx and not is_emx_proc) and bool(
+        re.search(r"\bCONDUCTOR\s+\S+\s*\{", up) and re.search(r"\bDIELECTRIC\s+\S+\s*\{", up)
+    )
+    is_ict = (not is_ircx and not is_emx_proc) and bool(
+        re.search(r"\bCONDUCTOR\s+[\"']?\w+[\"']?\s*\{", up) and re.search(r"SHEET_RHO|DIELECTRIC_CONSTANT", up)
+    )
     is_rc_tbl = bool(re.search(r"\b(RPSQ|R_SQ|C_AREA|C_FRINGE|COVCAP|DEVICE_LOCAL)\b", up))
     is_spf = bool("*|NET " in up or (re.search(r"^\s*[RrCc]\S+\s+\S+\s+\S+\s+[0-9]", text, re.M) and fn.endswith((".spf", ".dspf", ".pex", ".netlist"))))
     is_lmap = bool(fn.endswith((".layermap", ".map")) or re.search(r"^\s*\w+\s+drawing\s+\d+\s+\d+", text, re.M | re.I))
 
-    if is_itf:
+    if is_ircx:
+        fmt = "IRCX"
+        if "RESIST" in up or "RHO" in up:
+            domains.append("beol_r_sq")
+        if "THICKNESS" in up and "HEIGHT" in up:
+            domains.extend(["beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap"])
+        if "LOWER" in up and "UPPER" in up:
+            domains.append("via_r")
+    elif is_emx_proc:
+        fmt = "EMX_PROC"
+        if re.search(r"^\s*CONDUCTOR\s+", up, re.M):
+            domains.extend(["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap"])
+        if re.search(r"^\s*VIA\s+", up, re.M):
+            domains.append("via_r")
+    elif is_sparam:
+        fmt = "EMX_SPARAM"
+    elif is_itf:
         fmt = "ITF"
-        if re.search(r"\bRPSQ\s*=", up):
+        if re.search(r"\b(RPSQ|RHO)\s*=", up):
             domains.append("beol_r_sq")
         if re.search(r"\bTHICKNESS\s*=", up) and re.search(r"\bER\s*=", up):
             domains.extend(["beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap"])
-        if re.search(r"\bVIA\s+\S+\s*\{[^}]*\bRPV\s*=", up, re.S):
+        if re.search(r"\bVIA\s+\S+\s*\{", up) and "RPV" in up:
             domains.append("via_r")
     elif is_ict:
         fmt = "ICT"
@@ -656,14 +868,322 @@ def _classify_rule_format(text: str, filename: str = "") -> Tuple[str, List[str]
     return fmt, sorted(set(domains))
 
 
+def _parse_emx_proc_text(
+    raw: str, node_nm: int
+) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any]], Dict[str, float], set]:
+    """
+    Parse plaintext EMX `.proc` files:
+      - `assume ohms/sq` vs `assume S/m` and `assume ohms/via`
+      - `define <var> = table (width) { ... }` (including nested `table (spacing) { ... }`) & scalar defines
+      - `layer <thickness> <er> [name <nm>]` bottom-to-top dielectric stack
+      - `conductor <thickness> <r_expr_with_dtemp> <layer_name>` -> R_sq, tc1, tc2, C_area/fringe/lat
+      - `via <bot> <top> { <area> => <r_via>, ... }` & 1-line `via <r_via> <name> <bot> <top>`
+    """
+    parsed_metals: Dict[str, Dict[str, Any]] = {}
+    parsed_vias: Dict[str, Dict[str, Any]] = {}
+    parsed_ov: Dict[str, float] = {}
+    covered: set = set()
+
+    txt = _strip_comments_lines(raw, comment_prefixes=("#", "//", ";"))
+    up = txt.upper()
+    is_ohms_sq = "ASSUME OHMS/SQ" in up or "OHMS/SQ" in up
+    is_ohms_via = "ASSUME OHMS/VIA" in up or "OHMS/VIA" in up
+
+    # 1. Extract scalar defines and table(width)/(spacing) defines -> nominal median R_sq
+    defines: Dict[str, float] = {}
+    # Balanced table defines: define M1_res = table (width) { ... }
+    def_hdr = re.compile(r"\bdefine\s+([A-Za-z0-9_]+)\s*=\s*table\b[^{]*\{", re.I)
+    pos = 0
+    while pos < len(txt):
+        m = def_hdr.search(txt, pos)
+        if not m:
+            break
+        vname = m.group(1)
+        i = m.end()
+        depth = 1
+        while i < len(txt) and depth > 0:
+            if txt[i] == "{":
+                depth += 1
+            elif txt[i] == "}":
+                depth -= 1
+            i += 1
+        tbody = txt[m.end() : i - 1]
+        # Extract all numeric right-hand values `=> <num>`
+        vals = [float(x) for x in re.findall(r"=>\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)", tbody)]
+        vals = [v for v in vals if 0.0005 <= v <= 5000.0]
+        if vals:
+            vals.sort()
+            defines[vname] = vals[len(vals) // 2]
+        pos = i
+
+    for m in re.finditer(r"^\s*define\s+([A-Za-z0-9_]+)\s*=\s*([0-9eE.+\-]+)\s*$", txt, re.M | re.I):
+        try:
+            defines[m.group(1)] = float(m.group(2))
+        except ValueError:
+            pass
+
+    def _eval_r_expr(expr: str) -> Tuple[Optional[float], Optional[float], Optional[float]]:
+        """Parse `M1_res*(1+0.0031*dtemp+-3.5e-7*dtemp*dtemp)` or bare number -> (r_nom, tc1, tc2)."""
+        s = expr.strip()
+        tc1_v = None
+        tc2_v = None
+        m_tc1 = re.search(r"([+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)\s*\*\s*dtemp(?!\s*\*)", s, re.I)
+        if m_tc1:
+            tc1_v = float(m_tc1.group(1))
+        m_tc2 = re.search(r"([+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)\s*\*\s*dtemp\s*\*\s*dtemp", s, re.I)
+        if m_tc2:
+            tc2_v = float(m_tc2.group(1))
+        # Base factor before `*(` or standalone token
+        base_tok = s.split("*", 1)[0].strip().strip("()")
+        r_base = None
+        if base_tok in defines:
+            r_base = defines[base_tok]
+        else:
+            try:
+                r_base = float(base_tok)
+            except ValueError:
+                pass
+        return r_base, tc1_v, tc2_v
+
+    # 2. Walk layer / conductor / via statements in stack order
+    z_cur = 0.0
+    er_weighted = 0.0
+    er_thick = 0.0
+    last_er = 4.0
+    metal_z: Dict[str, Tuple[float, float, float]] = {}
+
+    for ln in txt.splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        toks = s.split()
+        kw = toks[0].lower()
+        if kw in ("layer", "dielectric") and len(toks) >= 3:
+            # Skip substrate line (`layer subthick ... ohm-cm`)
+            if "ohm-cm" in s.lower() or toks[1].lower() == "subthick":
+                continue
+            try:
+                th = float(toks[1])
+                er = float(toks[2])
+            except ValueError:
+                continue
+            if 0.002 <= th <= 40.0 and 1.0 <= er <= 25.0:
+                z_cur += th
+                er_weighted += er * th
+                er_thick += th
+                last_er = er
+        elif kw == "conductor" and len(toks) >= 4:
+            try:
+                th = float(toks[1])
+            except ValueError:
+                continue
+            lname = toks[-1].strip().strip("\"'").upper()
+            # Filter out FEOL diffusion/poly unless no metals exist; keep metals M*/TM*/MTT*/E*/B*/AP/ALPA/MET*
+            r_expr = " ".join(toks[2:-1])
+            r_base, tc1_v, tc2_v = _eval_r_expr(r_expr)
+            if r_base is not None and not is_ohms_sq and r_base > 1e4 and th > 0:
+                # Conductivity in S/m -> R_sq = 1 / (sigma * thickness_m)
+                r_base = 1.0 / (r_base * th * 1e-6)
+            if r_base is None or r_base <= 0:
+                continue
+            if lname in ("AA", "OD", "GT", "PO", "POLY", "SUB"):
+                z_cur += th
+                continue
+            tc1_def, tc2_def, l_ph_def = _default_metal_tc(node_nm, len(parsed_metals), 10)
+            h_sub = max(z_cur, 0.12)
+            er_eff = (er_weighted / er_thick) if er_thick > 0 else last_er
+            w_est = max(0.032, round(th * 0.5, 4))
+            c_area = EPS0_FF_PER_UM * er_eff / h_sub
+            c_fringe = EPS0_FF_PER_UM * er_eff * (0.77 * ((th / h_sub) ** 0.25) + 0.35 * ((w_est / h_sub) ** 0.25))
+            c_lat_a = EPS0_FF_PER_UM * last_er * th * 1.15
+            parsed_metals[lname] = {
+                "r_sq_ohm": round(r_base, 4),
+                "w_min_um": round(w_est, 4),
+                "s_min_um": round(w_est, 4),
+                "w_bias_um": 0.0,
+                "thickness_um": round(th, 4),
+                "z_bot_um": round(z_cur, 4),
+                "c_area_ff_um2": round(max(0.003, min(0.30, c_area)), 4),
+                "c_fringe_ff_um": round(max(0.015, min(0.18, c_fringe)), 4),
+                "c_lat_a_ff_um": round(max(0.010, min(0.35, c_lat_a)), 4),
+                "c_lat_alpha": 0.88,
+                "c_lat_b_ff_um": 0.008,
+                "l_ph_um": l_ph_def,
+                "tc1_per_c": round(tc1_v, 6) if tc1_v is not None else tc1_def,
+                "tc2_per_c2": tc2_v if tc2_v is not None else tc2_def,
+                "tnom_c": 25.0,
+                "tc_source": "DIRECT_PARSE_EMX_PROC" if tc1_v is not None else "FALLBACK",
+                "source": "DIRECT_PARSE_EMX_PROC",
+            }
+            metal_z[lname] = (z_cur, z_cur + th, last_er)
+            z_cur += th
+            covered.update(["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral"])
+
+    # 3. Parse via blocks: `via M1 M2 { area => R_via, ... }`
+    via_blk = re.compile(r"\bvia\s+([A-Za-z0-9_]+)\s+([A-Za-z0-9_]+)\s*\{([^}]*)\}", re.I | re.S)
+    for m in via_blk.finditer(txt):
+        bot = m.group(1).upper()
+        top = m.group(2).upper()
+        vbody = m.group(3)
+        vvals = [float(x) for x in re.findall(r"=>\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)", vbody)]
+        vvals = [v for v in vvals if 0.005 <= v <= 500.0]
+        if vvals and is_ohms_via:
+            vname = f"VIA_{bot}_{top}"
+            parsed_vias[vname] = {
+                "from": bot, "to": top,
+                "r_via_ohm": round(vvals[0], 3),
+                "i_max_ma": 0.5,
+                "tc1_per_c": 0.0022, "tc2_per_c2": -3.0e-7, "tnom_c": 25.0,
+                "source": "DIRECT_PARSE_EMX_PROC",
+            }
+            covered.add("via_r")
+
+    ordered_m = sorted(metal_z.items(), key=lambda kv: kv[1][0])
+    for idx in range(len(ordered_m) - 1):
+        m_lo, (_, z_top_lo, er_lo) = ordered_m[idx]
+        m_hi, (z_bot_hi, _, er_hi) = ordered_m[idx + 1]
+        dz = max(z_bot_hi - z_top_lo, 0.08)
+        parsed_ov[f"{m_lo}:{m_hi}"] = round(EPS0_FF_PER_UM * 0.5 * (er_lo + er_hi) / dz, 4)
+        covered.add("beol_c_overlap")
+
+    return parsed_metals, parsed_vias, parsed_ov, covered
+
+
+def _parse_ircx_text(
+    raw: str, node_nm: int
+) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any]], Dict[str, float], set, Optional[str]]:
+    """
+    Parse standard plaintext `.ircx` RC extraction technology files:
+      - HEADER { CORNER := typical | cworst | cbest | rcworst | rcbest }
+      - Dynamic `FIELD TYPE HEIGHT THICKNESS WIDTH SPACE ... RESIST ... TC1 TC2` conductor/dielectric/via rows
+      - Explicit HEIGHT guarantees immune-to-order Z-stack physics (even when file lists top-down!)
+    """
+    parsed_metals: Dict[str, Dict[str, Any]] = {}
+    parsed_vias: Dict[str, Dict[str, Any]] = {}
+    parsed_ov: Dict[str, float] = {}
+    covered: set = set()
+    detected_corner: Optional[str] = None
+
+    m_cor = re.search(r"\bCORNER\s*:=\s*([A-Za-z0-9_]+)", raw, re.I)
+    if m_cor:
+        detected_corner = normalize_beol_corner(m_cor.group(1))
+
+    metal_z: Dict[str, Tuple[float, float, float]] = {}
+    headers: List[str] = []
+    idx_map: Dict[str, int] = {}
+    er_default = 3.2 if node_nm <= 45 else 4.0
+
+    for ln in raw.splitlines():
+        s = ln.strip()
+        if not s or s.startswith(("*", "//", "#")):
+            continue
+        up = s.upper()
+        if up.startswith("FIELD ") or up.startswith("FIELD\t"):
+            headers = s.split()
+            idx_map = {h.upper(): i for i, h in enumerate(headers)}
+            continue
+        if not headers or s in ("{", "}") or ":=" in s:
+            continue
+        toks = s.split()
+        if len(toks) < 5:
+            continue
+
+        def _col(col_names: Tuple[str, ...]) -> Optional[str]:
+            for cn in col_names:
+                ci = idx_map.get(cn)
+                if ci is not None and ci < len(toks):
+                    return toks[ci]
+            return None
+
+        def _fcol(col_names: Tuple[str, ...]) -> Optional[float]:
+            val = _col(col_names)
+            if val is None:
+                return None
+            try:
+                return float(val)
+            except ValueError:
+                return None
+
+        # Conductor row: has TYPE == 'C' with HEIGHT, THICKNESS, WIDTH, RESIST
+        row_type = (_col(("TYPE",)) or "").upper()
+        if row_type == "C":
+            mname_raw = toks[0].upper()
+            mname = re.sub(r"^METAL(\d+)$", r"M\1", mname_raw)
+            h_um = _fcol(("HEIGHT",))
+            th_um = _fcol(("THICKNESS",))
+            w_um = _fcol(("WIDTH", "WMIN")) or 0.1
+            s_um = _fcol(("SPACE", "SMIN")) or w_um
+            res_v = _fcol(("RESIST", "RPSQ", "RHO"))
+            tc1_v = _fcol(("TC1",))
+            tc2_v = _fcol(("TC2",))
+            if h_um is None or th_um is None or th_um <= 0:
+                continue
+            # Convert resistivity ohm*um -> R_sq if needed, or keep R_sq directly
+            r_sq = res_v if (res_v and res_v > 0) else 0.08
+            if r_sq < 0.001 and th_um > 0:
+                r_sq = r_sq / th_um
+            tc1_def, tc2_def, l_ph_def = _default_metal_tc(node_nm, len(parsed_metals), 10)
+            h_sub = max(h_um, 0.12)
+            c_area = EPS0_FF_PER_UM * er_default / h_sub
+            c_fringe = EPS0_FF_PER_UM * er_default * (0.77 * ((th_um / h_sub) ** 0.25) + 0.35 * ((w_um / h_sub) ** 0.25))
+            c_lat_a = EPS0_FF_PER_UM * er_default * th_um * 1.15
+            parsed_metals[mname] = {
+                "r_sq_ohm": round(r_sq, 4),
+                "w_min_um": round(w_um, 4),
+                "s_min_um": round(s_um, 4),
+                "w_bias_um": 0.0,
+                "thickness_um": round(th_um, 4),
+                "z_bot_um": round(h_um, 4),
+                "c_area_ff_um2": round(max(0.003, min(0.30, c_area)), 4),
+                "c_fringe_ff_um": round(max(0.015, min(0.18, c_fringe)), 4),
+                "c_lat_a_ff_um": round(max(0.010, min(0.35, c_lat_a)), 4),
+                "c_lat_alpha": 0.88,
+                "c_lat_b_ff_um": 0.008,
+                "l_ph_um": l_ph_def,
+                "tc1_per_c": round(tc1_v, 6) if (tc1_v is not None and abs(tc1_v) < 0.05) else tc1_def,
+                "tc2_per_c2": tc2_v if (tc2_v is not None and abs(tc2_v) < 1e-4) else tc2_def,
+                "tnom_c": 25.0,
+                "tc_source": "DIRECT_PARSE_IRCX" if (tc1_v is not None and abs(tc1_v) < 0.05) else "FALLBACK",
+                "source": "DIRECT_PARSE_IRCX",
+            }
+            metal_z[mname] = (h_um, h_um + th_um, er_default)
+            covered.update(["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral"])
+        elif "LOWER" in idx_map and "UPPER" in idx_map and "RESIST" in idx_map:
+            vname = toks[0].upper()
+            rv = _fcol(("RESIST",))
+            lo_l = re.sub(r"^METAL(\d+)$", r"M\1", (_col(("LOWER",)) or "M1").upper())
+            hi_l = re.sub(r"^METAL(\d+)$", r"M\1", (_col(("UPPER",)) or "M2").upper())
+            vtc1 = _fcol(("TC1",))
+            if rv and 0.005 <= rv <= 500.0:
+                parsed_vias[vname] = {
+                    "from": lo_l, "to": hi_l,
+                    "r_via_ohm": round(rv, 3),
+                    "i_max_ma": 0.5,
+                    "tc1_per_c": round(vtc1, 6) if (vtc1 is not None and abs(vtc1) < 0.05) else 0.0022,
+                    "tc2_per_c2": -3.0e-7, "tnom_c": 25.0,
+                    "source": "DIRECT_PARSE_IRCX",
+                }
+                covered.add("via_r")
+
+    ordered_m = sorted(metal_z.items(), key=lambda kv: kv[1][0])
+    for idx in range(len(ordered_m) - 1):
+        m_lo, (_, z_top_lo, er_lo) = ordered_m[idx]
+        m_hi, (z_bot_hi, _, er_hi) = ordered_m[idx + 1]
+        dz = max(z_bot_hi - z_top_lo, 0.08)
+        parsed_ov[f"{m_lo}:{m_hi}"] = round(EPS0_FF_PER_UM * 0.5 * (er_lo + er_hi) / dz, 4)
+        covered.add("beol_c_overlap")
+
+    return parsed_metals, parsed_vias, parsed_ov, covered, detected_corner
+
+
 def parse_readable_pdk_rules(
     rule_texts: Dict[str, str],
     pdk_id: str = "180nm",
     corner: str = "TYPICAL",
 ) -> Dict[str, Any]:
     """
-    Parse readable ITF / ICT / plaintext R-C-Via / Device-Local rule snippets into
-    structured BEOL + Via + optional Device-Local parameters with explicit provenance.
+    Parse readable ITF (including nested braces & TOP_OF_CHIP reverse stack!), iRCX,
+    plaintext EMX .proc, ICT, RC_TABLE, and DEVICE_LOCAL into Unified Process Parasitic DB.
     """
     db = build_default_unified_db(pdk_id=pdk_id, corner=corner)
     parsed_metals: Dict[str, Dict[str, Any]] = {}
@@ -673,49 +1193,86 @@ def parse_readable_pdk_rules(
     covered: set = set()
     warnings: List[str] = []
     sources_used: List[str] = []
+    node_nm = int(db["meta"]["node_nm"])
 
     for fname, raw in (rule_texts or {}).items():
         if not raw or not raw.strip():
             continue
         fmt, _ = _classify_rule_format(raw, fname)
-        if fmt == "ITF":
-            # Walk stack order bottom-to-top to compute exact z_bottom, z_top, and effective er
+        if fmt == "EMX_PROC":
+            pm, pv, pov, pcov = _parse_emx_proc_text(raw, node_nm=node_nm)
+            parsed_metals.update(pm)
+            parsed_vias.update(pv)
+            parsed_ov.update(pov)
+            covered.update(pcov)
+            if pm or pv:
+                sources_used.append(f"{fname} (EMX_PROC)")
+        elif fmt == "IRCX":
+            pm, pv, pov, pcov, det_cor = _parse_ircx_text(raw, node_nm=node_nm)
+            parsed_metals.update(pm)
+            parsed_vias.update(pv)
+            parsed_ov.update(pov)
+            covered.update(pcov)
+            if det_cor:
+                db["meta"]["corner"] = det_cor
+            if pm or pv:
+                sources_used.append(f"{fname} (IRCX)")
+        elif fmt == "ITF":
+            # V2.2: Balanced-brace extraction + auto-detect TOP_OF_CHIP reverse stack!
+            blocks = _iter_balanced_blocks(raw, ("DIELECTRIC", "CONDUCTOR", "VIA"))
+            stack_blocks = [b for b in blocks if b[0] in ("DIELECTRIC", "CONDUCTOR")]
+            via_blocks = [b for b in blocks if b[0] == "VIA"]
+            is_top_down = ("TOP_OF_CHIP" in raw.upper()) or _looks_top_down_stack([b[1] for b in stack_blocks])
+            if is_top_down:
+                stack_blocks = list(reversed(stack_blocks))
+
             z_cur = 0.0
             er_weighted = 0.0
             er_thick = 0.0
             metal_z: Dict[str, Tuple[float, float, float]] = {}  # name -> (z_bot, z_top, local_er)
             last_er = 4.0
-            block_re = re.compile(r"\b(DIELECTRIC|CONDUCTOR|VIA)\s+(\S+)\s*\{([^}]*)\}", re.I | re.S)
-            for m in block_re.finditer(raw):
-                kind = m.group(1).upper()
-                name = m.group(2).strip().strip("\"'").upper()
-                body = m.group(3)
 
-                def _fval(key: str, default: Optional[float] = None) -> Optional[float]:
-                    mm = re.search(rf"\b{key}\s*=\s*([0-9eE.+\-]+)", body, re.I)
-                    return float(mm.group(1)) if mm else default
+            def _extract_top_fval(top_body: str, key: str, default: Optional[float] = None) -> Optional[float]:
+                mm = re.search(rf"\b{key}\s*=\s*([0-9eE.+\-]+)", top_body, re.I)
+                return float(mm.group(1)) if mm else default
 
-                def _sval(key: str, default: str = "") -> str:
-                    mm = re.search(rf"\b{key}\s*=\s*(\S+)", body, re.I)
-                    return mm.group(1).strip().strip("\"'").upper() if mm else default
+            def _extract_top_sval(top_body: str, key: str, default: str = "") -> str:
+                mm = re.search(rf"\b{key}\s*=\s*(\S+)", top_body, re.I)
+                return mm.group(1).strip().strip("\"'").upper() if mm else default
 
+            for kind, raw_name, full_body in stack_blocks:
+                name = raw_name.upper()
+                top_body = _strip_nested_braces(full_body)
                 if kind == "DIELECTRIC":
-                    th = _fval("THICKNESS", 0.5) or 0.5
-                    er = _fval("ER", last_er) or last_er
-                    if 0.005 <= th <= 30.0 and 1.0 <= er <= 25.0:
+                    th = _extract_top_fval(top_body, "THICKNESS", 0.5) or 0.5
+                    er = _extract_top_fval(top_body, "ER", last_er) or last_er
+                    if 0.002 <= th <= 30.0 and 1.0 <= er <= 25.0:
                         z_cur += th
                         er_weighted += er * th
                         er_thick += th
                         last_er = er
                 elif kind == "CONDUCTOR":
-                    th = _fval("THICKNESS", 0.35) or 0.35
-                    rpsq = _fval("RPSQ")
-                    wmin = _fval("WMIN", 0.2) or 0.2
-                    smin = _fval("SMIN", wmin) or wmin
-                    wbias = _fval("WBIAS", 0.0) or 0.0
-                    crt1 = _fval("CRT1")
-                    crt2 = _fval("CRT2")
-                    tc1_def, tc2_def, l_ph_def = _default_metal_tc(int(db["meta"]["node_nm"]), len(parsed_metals), 6)
+                    th = _extract_top_fval(top_body, "THICKNESS", 0.35) or 0.35
+                    rpsq = _extract_top_fval(top_body, "RPSQ")
+                    if rpsq is None:
+                        rho = _extract_top_fval(top_body, "RHO")
+                        if rho and th > 0:
+                            rpsq = (rho * 1e6 / th) if rho < 1e-4 else (rho / th)
+                    if rpsq is None:
+                        # Handle RPSQ_VS_WIDTH_AND_SPACING { ... VALUES { ... } } nominal fallback
+                        m_rv = re.search(r"RPSQ_VS_WIDTH[^{]*\{[^}]*VALUES\s*\{([^}]+)\}", full_body, re.I | re.S)
+                        if m_rv:
+                            nums = [float(x) for x in re.findall(r"[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", m_rv.group(1))]
+                            nums = [v for v in nums if 0.001 <= v <= 100.0]
+                            if nums:
+                                nums.sort()
+                                rpsq = nums[len(nums) // 2]
+                    wmin = _extract_top_fval(top_body, "WMIN", 0.2) or 0.2
+                    smin = _extract_top_fval(top_body, "SMIN", wmin) or wmin
+                    wbias = _extract_top_fval(top_body, "WBIAS", 0.0) or 0.0
+                    crt1 = _extract_top_fval(top_body, "CRT1")
+                    crt2 = _extract_top_fval(top_body, "CRT2")
+                    tc1_def, tc2_def, l_ph_def = _default_metal_tc(node_nm, len(parsed_metals), 8)
                     h_sub = max(z_cur, 0.12)
                     er_eff = (er_weighted / er_thick) if er_thick > 0 else last_er
                     c_area = EPS0_FF_PER_UM * er_eff / h_sub
@@ -728,6 +1285,8 @@ def parse_readable_pdk_rules(
                         "w_min_um": round(wmin, 4),
                         "s_min_um": round(smin, 4),
                         "w_bias_um": round(wbias, 4),
+                        "thickness_um": round(th, 4),
+                        "z_bot_um": round(z_cur, 4),
                         "c_area_ff_um2": round(max(0.003, min(0.30, c_area)), 4),
                         "c_fringe_ff_um": round(max(0.015, min(0.18, c_fringe)), 4),
                         "c_lat_a_ff_um": round(max(0.010, min(0.35, c_lat_a)), 4),
@@ -746,24 +1305,27 @@ def parse_readable_pdk_rules(
                     if rpsq and rpsq > 0:
                         covered.add("beol_r_sq")
                     covered.update(["beol_c_area_fringe", "beol_c_lateral"])
-                elif kind == "VIA":
-                    rpv = _fval("RPV")
-                    frm = _sval("FROM", "M1")
-                    to = _sval("TO", "M2")
-                    imax = _fval("IMAX_MA", 0.5) or 0.5
-                    vcrt1 = _fval("CRT1")
-                    vcrt2 = _fval("CRT2")
-                    if rpv and rpv > 0:
-                        parsed_vias[name] = {
-                            "from": frm, "to": to,
-                            "r_via_ohm": round(rpv, 3),
-                            "i_max_ma": round(imax, 3),
-                            "tc1_per_c": round(vcrt1, 6) if vcrt1 is not None else 0.0022,
-                            "tc2_per_c2": vcrt2 if vcrt2 is not None else -3.0e-7,
-                            "tnom_c": 25.0,
-                            "source": "DIRECT_PARSE_ITF",
-                        }
-                        covered.add("via_r")
+
+            for _, raw_name, full_body in via_blocks:
+                name = raw_name.upper()
+                top_body = _strip_nested_braces(full_body)
+                rpv = _extract_top_fval(top_body, "RPV")
+                frm = _extract_top_sval(top_body, "FROM", "M1")
+                to = _extract_top_sval(top_body, "TO", "M2")
+                imax = _extract_top_fval(top_body, "IMAX_MA", 0.5) or 0.5
+                vcrt1 = _extract_top_fval(top_body, "CRT1")
+                vcrt2 = _extract_top_fval(top_body, "CRT2")
+                if rpv and rpv > 0:
+                    parsed_vias[name] = {
+                        "from": frm, "to": to,
+                        "r_via_ohm": round(rpv, 3),
+                        "i_max_ma": round(imax, 3),
+                        "tc1_per_c": round(vcrt1, 6) if vcrt1 is not None else 0.0022,
+                        "tc2_per_c2": vcrt2 if vcrt2 is not None else -3.0e-7,
+                        "tnom_c": 25.0,
+                        "source": "DIRECT_PARSE_ITF",
+                    }
+                    covered.add("via_r")
 
             # Compute adjacent metal vertical overlap capacitance directly from parsed z-stack
             ordered_m = sorted(metal_z.items(), key=lambda kv: kv[1][0])
@@ -775,7 +1337,8 @@ def parse_readable_pdk_rules(
                 parsed_ov[f"{m_lo}:{m_hi}"] = round(EPS0_FF_PER_UM * er_imd / dz, 4)
                 covered.add("beol_c_overlap")
             if parsed_metals or parsed_vias:
-                sources_used.append(f"{fname} (ITF)")
+                dir_tag = "TOP_DOWN_REVERSED" if is_top_down else "BOTTOM_UP"
+                sources_used.append(f"{fname} (ITF · {dir_tag})")
 
         elif fmt == "ICT":
             z_cur = 0.0
@@ -864,14 +1427,16 @@ def parse_readable_pdk_rules(
             if parsed_metals or parsed_vias:
                 sources_used.append(f"{fname} (ICT)")
 
-        # Parse plaintext RC_TABLE and/or DEVICE_LOCAL lines in ANY readable text file
+        # Parse plaintext RC_TABLE and/or DEVICE_LOCAL / DEVICE_ARCH lines
+        # (For already-structured ITF/IRCX/EMX_PROC/ICT files, only scan DEVICE_LOCAL/DEVICE_ARCH!)
         hit_tbl = False
+        already_structured = fmt in ("ITF", "IRCX", "EMX_PROC", "ICT")
         for raw_ln in raw.splitlines():
             ln = raw_ln.strip()
             if not ln or ln.startswith(("#", "//", ";", "*")):
                 continue
             up_ln = ln.upper()
-            if up_ln.startswith("COVCAP "):
+            if (not already_structured) and up_ln.startswith("COVCAP "):
                 toks = ln.split()
                 if len(toks) >= 4:
                     try:
@@ -880,7 +1445,7 @@ def parse_readable_pdk_rules(
                         hit_tbl = True
                     except ValueError:
                         pass
-            elif up_ln.startswith("VIA "):
+            elif (not already_structured) and up_ln.startswith("VIA "):
                 toks = ln.split()
                 if len(toks) >= 3:
                     vname = toks[1].upper()
@@ -927,7 +1492,7 @@ def parse_readable_pdk_rules(
                         parsed_dev[dkind] = {**kv, "source": "DIRECT_PARSE_TABLE"}
                         covered.add("device_local")
                         hit_tbl = True
-            elif any(k in up_ln for k in ("RPSQ=", "R_SQ=", "C_AREA=", "C_FRINGE=")):
+            elif (not already_structured) and any(k in up_ln for k in ("RPSQ=", "R_SQ=", "C_AREA=", "C_FRINGE=")):
                 toks = ln.split()
                 mname = toks[0].upper()
                 kv = {k.upper(): float(v) for k, v in re.findall(r"([A-Za-z0-9_]+)\s*=\s*([0-9eE.+\-]+)", ln)}
@@ -976,10 +1541,12 @@ def parse_readable_pdk_rules(
     covered_list = [d for d in ALL_PARASITIC_DOMAINS if d in covered]
     missing_list = [d for d in ALL_PARASITIC_DOMAINS if d not in covered]
     cov_pct = round(100.0 * len(covered_list) / len(ALL_PARASITIC_DOMAINS), 1)
-    # Parse confidence reflects physical sanity & layer count
+    # Parse confidence reflects physical sanity on BEOL metal layers (exclude FEOL poly/diffusion > 20 Ohm/sq)
+    feol_names = {"SUBSTRATE", "OD", "POD", "NOD", "AA", "PO", "POLY", "FPOLY", "GPOLY", "N_FPOLY", "P_FPOLY", "N_GPOLY", "P_GPOLY"}
+    metal_only_vals = [v for k, v in parsed_metals.items() if k.upper() not in feol_names] or list(parsed_metals.values())
     sanity_ok = all(
-        0.001 <= v["r_sq_ohm"] <= 20.0 and 0.001 <= v["c_area_ff_um2"] <= 1.0
-        for v in parsed_metals.values()
+        0.001 <= v["r_sq_ohm"] <= 50.0 and 0.001 <= v["c_area_ff_um2"] <= 1.0
+        for v in metal_only_vals
     )
     confidence = 0.0
     if parsed_metals or parsed_vias or parsed_dev:
@@ -1020,22 +1587,106 @@ def scan_pdk_parasitic_sources(
     inline_files: Optional[Dict[str, str]] = None,
     pdk_id: str = "180nm",
     corner: str = "TYPICAL",
+    emx_proc_path: str = "",
+    emx_proc_corner2_path: str = "",
+    rule_file_path: str = "",
+    layermap_path: str = "",
+    sparam_texts: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """
-    Stage A: Scan a PDK directory and/or pasted rule files, evaluate the 4 decision criteria
-    (encryption, format, 6-domain coverage, rule parseability), and route to:
-      - DIRECT_PARSE
-      - HYBRID_CALIBRATION
-      - TESTKEY_PEX
+    Stage A (V2.2): Scan a PDK directory, explicit user-specified files (EMX .proc, .itf/.ircx/.ict,
+    .map, .s2p/.s3p), and/or pasted rule snippets.
+    Prevents multi-stack silent overwriting by listing candidate stacks when scanning directories,
+    explicitly surfaces PermissionError, and supports both plaintext & encrypted EMX .proc binding.
     """
     inspected: List[Dict[str, Any]] = []
     readable_texts: Dict[str, str] = {}
     encrypted_files: List[str] = []
+    permission_denied_files: List[str] = []
     layermap_files: List[str] = []
+    layermap_parsed: Dict[str, str] = {}
     spf_files: List[str] = []
+    emx_proc_files: List[Dict[str, Any]] = []
+    sparam_bag: Dict[str, str] = dict(sparam_texts or {})
+    candidate_stack_files: List[str] = []
 
-    target_exts = {".itf", ".ict", ".mipt", ".rcx", ".xrc", ".nxtgrd", ".rules", ".txt", ".tbl", ".layermap", ".map", ".spf", ".dspf", ".enc"}
+    target_exts = {
+        ".itf", ".ircx", ".ict", ".proc", ".mipt", ".rcx", ".xrc", ".nxtgrd",
+        ".rules", ".txt", ".tbl", ".layermap", ".map", ".spf", ".dspf", ".enc", ".s2p", ".s3p",
+    }
 
+    def _ingest_local_file(p: pathlib.Path, label: str, explicit_role: str = "") -> None:
+        try:
+            raw_b = p.read_bytes()[:655360]
+        except PermissionError:
+            permission_denied_files.append(label)
+            inspected.append({
+                "file": label, "readable": False, "format": "PERMISSION_DENIED",
+                "encryption_note": "文件权限受限 (PermissionError)", "domains": [],
+            })
+            return
+        except OSError as exc:
+            inspected.append({
+                "file": label, "readable": False, "format": "UNREADABLE",
+                "encryption_note": f"无法读取 ({exc.__class__.__name__})", "domains": [],
+            })
+            return
+
+        is_enc, enc_reason = _is_encrypted_or_binary(raw_b, p.name)
+        if explicit_role == "EMX_PROC" or p.suffix.lower() == ".proc":
+            emx_proc_files.append({
+                "file": label, "path": str(p), "encrypted": is_enc, "note": enc_reason,
+                "role": explicit_role or "DISCOVERED",
+            })
+        if is_enc:
+            encrypted_files.append(label)
+            inspected.append({"file": label, "readable": False, "encryption_note": enc_reason, "format": "ENCRYPTED_OR_BINARY", "domains": []})
+            return
+        txt = raw_b.decode("utf-8", errors="replace")
+        fmt, doms = _classify_rule_format(txt, p.name)
+        inspected.append({"file": label, "readable": True, "encryption_note": enc_reason, "format": fmt, "domains": doms})
+        if fmt == "LAYERMAP":
+            layermap_files.append(label)
+            layermap_parsed.update(parse_layermap_text(txt))
+        elif fmt == "SPF_PEX":
+            spf_files.append(label)
+        elif fmt == "EMX_SPARAM":
+            sparam_bag[label] = txt
+        elif fmt in ("ITF", "IRCX", "EMX_PROC", "ICT", "RC_TABLE"):
+            readable_texts[label] = txt
+            if fmt in ("ITF", "IRCX", "EMX_PROC", "ICT"):
+                candidate_stack_files.append(label)
+
+    # 1. Explicit user-specified files take absolute priority (never silently merged across metal options!)
+    explicit_stack_given = False
+    for role_tag, fpath in (
+        ("RULE_FILE", rule_file_path),
+        ("EMX_PROC", emx_proc_path),
+        ("EMX_PROC_CORNER2", emx_proc_corner2_path),
+        ("LAYERMAP", layermap_path),
+    ):
+        fp_s = str(fpath or "").strip()
+        if not fp_s:
+            continue
+        p = pathlib.Path(fp_s)
+        if p.is_file():
+            _ingest_local_file(p, p.name, explicit_role="EMX_PROC" if "EMX_PROC" in role_tag else role_tag)
+            if role_tag in ("RULE_FILE", "EMX_PROC"):
+                explicit_stack_given = True
+        else:
+            # Remote or not-yet-local path (e.g. Linux server path entered in Windows UI) — record binding cleanly!
+            if "EMX_PROC" in role_tag:
+                is_enc_name = "_enc" in p.name.lower() or p.suffix.lower() == ".enc"
+                emx_proc_files.append({
+                    "file": p.name or fp_s, "path": fp_s, "encrypted": is_enc_name,
+                    "note": "已锁定用户指定的远端/外部 EMX .proc 路径", "role": role_tag,
+                })
+                inspected.append({
+                    "file": fp_s, "readable": False, "format": "REMOTE_OR_EXTERNAL_PROC",
+                    "encryption_note": "远端/外部 EMX .proc 路径已绑定（用于 EMX 标定命令卡）", "domains": [],
+                })
+
+    # 2. Optional directory scan (skips overwriting explicit stack files!)
     if pdk_dir and str(pdk_dir).strip():
         root = pathlib.Path(str(pdk_dir).strip())
         if root.is_dir():
@@ -1046,41 +1697,16 @@ def scan_pdk_parasitic_sources(
                     continue
                 if p.suffix.lower() not in target_exts and "rcx" not in p.name.lower() and "itf" not in p.name.lower():
                     continue
-                try:
-                    raw_b = p.read_bytes()[:262144]
-                except OSError:
-                    continue
-                is_enc, enc_reason = _is_encrypted_or_binary(raw_b, p.name)
-                rel = str(p.relative_to(root))
-                if is_enc:
-                    encrypted_files.append(rel)
-                    inspected.append({"file": rel, "readable": False, "encryption_note": enc_reason, "format": "ENCRYPTED_OR_BINARY", "domains": []})
-                else:
-                    txt = raw_b.decode("utf-8", errors="replace")
-                    fmt, doms = _classify_rule_format(txt, p.name)
-                    inspected.append({"file": rel, "readable": True, "encryption_note": enc_reason, "format": fmt, "domains": doms})
-                    if fmt == "LAYERMAP":
-                        layermap_files.append(rel)
-                    elif fmt == "SPF_PEX":
-                        spf_files.append(rel)
-                    elif fmt in ("ITF", "ICT", "RC_TABLE"):
-                        readable_texts[rel] = txt
+                _ingest_local_file(p, str(p.relative_to(root)))
         elif root.is_file():
-            raw_b = root.read_bytes()[:262144]
-            is_enc, enc_reason = _is_encrypted_or_binary(raw_b, root.name)
-            if is_enc:
-                encrypted_files.append(root.name)
-                inspected.append({"file": root.name, "readable": False, "encryption_note": enc_reason, "format": "ENCRYPTED_OR_BINARY", "domains": []})
-            else:
-                txt = raw_b.decode("utf-8", errors="replace")
-                fmt, doms = _classify_rule_format(txt, root.name)
-                inspected.append({"file": root.name, "readable": True, "encryption_note": enc_reason, "format": fmt, "domains": doms})
-                if fmt in ("ITF", "ICT", "RC_TABLE"):
-                    readable_texts[root.name] = txt
+            _ingest_local_file(root, root.name)
 
+    # 3. Inline pasted files (ITF, iRCX, plaintext EMX .proc, ICT, RC_TABLE, LayerMap, S2P)
     for fn, content in (inline_files or {}).items():
         raw_b = content.encode("latin-1", errors="ignore") if isinstance(content, str) else bytes(content)
         is_enc, enc_reason = _is_encrypted_or_binary(raw_b, fn)
+        if fn.lower().endswith(".proc"):
+            emx_proc_files.append({"file": fn, "path": fn, "encrypted": is_enc, "note": enc_reason, "role": "INLINE"})
         if is_enc:
             encrypted_files.append(fn)
             inspected.append({"file": fn, "readable": False, "encryption_note": enc_reason, "format": "ENCRYPTED_OR_BINARY", "domains": []})
@@ -1090,51 +1716,102 @@ def scan_pdk_parasitic_sources(
             inspected.append({"file": fn, "readable": True, "encryption_note": enc_reason, "format": fmt, "domains": doms})
             if fmt == "LAYERMAP":
                 layermap_files.append(fn)
+                layermap_parsed.update(parse_layermap_text(txt))
             elif fmt == "SPF_PEX":
                 spf_files.append(fn)
-            elif fmt in ("ITF", "ICT", "RC_TABLE"):
+            elif fmt == "EMX_SPARAM":
+                sparam_bag[fn] = txt
+            elif fmt in ("ITF", "IRCX", "EMX_PROC", "ICT", "RC_TABLE"):
                 readable_texts[fn] = txt
+                if fmt in ("ITF", "IRCX", "EMX_PROC", "ICT"):
+                    candidate_stack_files.append(fn)
 
-    parsed_res = parse_readable_pdk_rules(readable_texts, pdk_id=pdk_id, corner=corner)
+    # Guard against multi-stack collision when scanning a full PDK directory without explicit single-file selection
+    selected_texts = dict(readable_texts)
+    multi_stack_warning = ""
+    if (not explicit_stack_given) and len(candidate_stack_files) > 1:
+        c_key = normalize_beol_corner(corner).lower()
+        chosen = next((f for f in candidate_stack_files if c_key in f.lower()), candidate_stack_files[0])
+        selected_texts = {
+            k: v for k, v in readable_texts.items()
+            if (k == chosen) or (k not in candidate_stack_files)
+        }
+        multi_stack_warning = (
+            f"目录中发现 {len(candidate_stack_files)} 份金属栈文件，为防多套 Metal Option 互相覆盖，"
+            f"仅解析首选文件 `{chosen}`；如需切换其他金属栈，请显式指定目标规则文件或 EMX `.proc`。"
+        )
+
+    parsed_res = parse_readable_pdk_rules(selected_texts, pdk_id=pdk_id, corner=corner)
+    db = parsed_res["db"]
+    if multi_stack_warning:
+        db["meta"]["warnings"] = [multi_stack_warning] + list(db["meta"].get("warnings") or [])
+    if permission_denied_files:
+        db["meta"]["warnings"] = list(db["meta"].get("warnings") or []) + [
+            f"检测到 {len(permission_denied_files)} 份工艺规则文件权限受限 (PermissionError)，已自动跳过并建议走 Test-Key 或指定可读文件。"
+        ]
+    if layermap_parsed:
+        db["gds_layer_map"] = layermap_parsed
+
+    # Bind explicit EMX .proc configuration & calibration runner script
+    prim_proc = str(emx_proc_path or "").strip() or (emx_proc_files[0]["path"] if emx_proc_files else "")
+    sec_proc = str(emx_proc_corner2_path or "").strip() or (emx_proc_files[1]["path"] if len(emx_proc_files) > 1 else "")
+    if prim_proc or emx_proc_files:
+        prim_enc = any(e["path"] == prim_proc and e["encrypted"] for e in emx_proc_files)
+        db["emx_config"] = {
+            "proc_primary": prim_proc,
+            "proc_corner2": sec_proc,
+            "primary_encrypted": prim_enc,
+            "discovered_procs": emx_proc_files[:12],
+            "calibration_cmd": build_emx_proc_calibration_cmd(prim_proc, sec_proc),
+        }
+    if sparam_bag:
+        attach_emx_sparam_to_db(db, sparam_bag)
+
     cov_pct = parsed_res["coverage_pct"]
     conf = parsed_res["parse_confidence"]
     missing = parsed_res["missing_domains"]
 
-    if readable_texts and conf >= 0.80 and cov_pct >= 100.0:
+    if selected_texts and conf >= 0.80 and cov_pct >= 100.0:
         route = "DIRECT_PARSE"
         route_label = "路径 1 · 完全可读 -> 直接解析建库（仍建议过精度验证门禁）"
         next_action = "已完成全 6 域直接解析，可直接进入「精度验证」复核与 AnalogCoSim 预测。"
-    elif readable_texts and conf >= 0.55 and cov_pct > 0.0:
+    elif selected_texts and conf >= 0.55 and cov_pct > 0.0:
         route = "HYBRID_CALIBRATION"
         route_label = "路径 2 · 部分可读 -> 混合标定（明文直读 + Test-Key 补齐缺项）"
         next_action = f"已从明文解析 {cov_pct:.0f}% 物理域；缺项 [{', '.join(missing)}] 建议用 6 合 1 Test-Key 跑 1 次 PEX 补齐。"
     else:
         route = "TESTKEY_PEX"
-        route_label = "路径 3 · 加密/不可直接解析 -> 自动生成 6 合 1 标准版图跑 1 次 Calibre/StarRC"
-        next_action = "点击「生成 6 合 1 正交 Test-Key 套件」，在目标工艺跑 1 次 Calibre xRC 或 StarRC 后导入 .spf 反演统一数据库。"
+        route_label = "路径 3 · 加密/权限受限/不可直读 -> 6 合 1 正交 Test-Key PEX（+ 指定 EMX .proc 标定）"
+        next_action = "点击「生成 6 合 1 正交 Test-Key 套件」跑 1 次 Calibre/StarRC，若有加密 EMX .proc 可用已生成的 EMX 标定脚本同步抽取高速互联/电感。"
 
-    parsed_res["db"]["meta"]["route_taken"] = route
-    parsed_res["db"]["meta"]["frozen_sha256"] = _compute_db_sha256(parsed_res["db"])
+    db["meta"]["route_taken"] = route
+    db["meta"]["frozen_sha256"] = _compute_db_sha256(db)
 
     return {
         "ok": True,
         "pdk_id": pdk_id,
-        "corner": corner.upper(),
+        "corner": db["meta"]["corner"],
         "route": route,
         "route_label": route_label,
         "next_action": next_action,
+        "candidate_stack_files": candidate_stack_files,
+        "emx_config": db.get("emx_config") or {},
+        "emx_passives": db.get("emx_passives") or {},
+        "layermap_count": len(layermap_parsed),
         "criteria_checks": {
-            "encryption_free_count": len(readable_texts),
+            "encryption_free_count": len(selected_texts),
             "encrypted_or_binary_count": len(encrypted_files),
+            "permission_denied_count": len(permission_denied_files),
             "recognized_formats": sorted({f["format"] for f in inspected if f["readable"]}),
             "coverage_pct": cov_pct,
             "covered_domains": parsed_res["covered_domains"],
             "missing_domains": missing,
             "parse_confidence": conf,
             "has_layermap": bool(layermap_files),
+            "has_emx_proc": bool(prim_proc),
         },
         "inspected_files": inspected,
-        "db": parsed_res["db"],
+        "db": db,
     }
 
 
@@ -2827,6 +3504,55 @@ def verify_parasitic_db_accuracy(
 # ==============================================================================
 # Built-in Demo Presets (Pure Node Naming, Zero Private Info, Physically Self-Consistent)
 # ==============================================================================
+DEMO_EMX_PROC_180NM = """# 180nm Plaintext EMX .proc Sample (table(width) + dtemp TCR + multi-layer stack)
+geometry scaling 1
+assume microns
+assume ohms/sq
+assume ohms/via
+define M1_res = table (width) {
+  0.23 => table (spacing) { 0.23 => 0.082, 0.50 => 0.080 }
+  1.00 => table (spacing) { 0.23 => 0.079, 0.50 => 0.078 }
+}
+define M2_res = table (width) {
+  0.28 => table (spacing) { 0.28 => 0.075, 0.60 => 0.074 }
+}
+layer subthick 11.9 10 ohm-cm # sub
+layer 0.85 4.1 name PMD
+conductor 0.53 M1_res*(1+0.0034*dtemp+-2.0e-7*dtemp*dtemp) M1
+layer 0.85 4.1 name IMD12
+conductor 0.53 M2_res*(1+0.0035*dtemp+-2.0e-7*dtemp*dtemp) M2
+layer 0.88 4.1 name IMD23
+conductor 0.53 0.072*(1+0.0035*dtemp+-2.0e-7*dtemp*dtemp) M3
+layer 1.10 4.0 name IMD34
+conductor 1.50 0.036*(1+0.0037*dtemp+-1.8e-7*dtemp*dtemp) M4
+via M1 M2 {
+  0.0784 => 4.6,
+  0.2500 => 2.1
+}
+via M2 M3 {
+  0.0784 => 4.4,
+  0.2500 => 2.0
+}
+"""
+
+DEMO_IRCX_180NM = """[DECLARATION]
+HEADER {
+  CORNER := rcworst
+  FILE := sample_180nm_rcworst.ircx
+}
+STACK {
+  FIELD TYPE HEIGHT THICKNESS WIDTH SPACE RESIST TC1 TC2
+  metal4 C 4.20 1.50 1.20 1.20 0.042 0.0037 -1.8e-7
+  metal3 C 2.75 0.53 0.28 0.28 0.088 0.0035 -2.0e-7
+  metal2 C 1.90 0.53 0.28 0.28 0.090 0.0035 -2.0e-7
+  metal1 C 0.85 0.53 0.23 0.23 0.098 0.0034 -2.0e-7
+  FIELD RESIST WIDTH LENGTH LOWER UPPER TC1
+  VIA3 2.1 0.36 0.36 metal3 metal4 0.0022
+  VIA2 5.2 0.26 0.26 metal2 metal3 0.0020
+  VIA1 5.4 0.26 0.26 metal1 metal2 0.0020
+}
+"""
+
 DEMO_ITF_180NM = """* 180nm 6-Metal Plaintext ITF Sample (with CRT1/CRT2 temperature coefficients)
 DIELECTRIC PMD   { THICKNESS=0.85 ER=4.1 }
 CONDUCTOR  M1    { THICKNESS=0.53 RPSQ=0.080 WMIN=0.23 SMIN=0.23 CRT1=0.0034 CRT2=-2.0e-7 }
