@@ -1053,6 +1053,50 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
         self.assertIn("const rScale = (m.rsh * m.rcR)", pages_txt)
         self.assertIn("model acs_r_tnom25 resistor tnom=25", pages_txt)
 
+    def test_19_v232_multicorner_auto_detection_and_native_snapshots(self):
+        from backend.pdk_parasitic_db import (
+            DEMO_CALIBRE_XRC_RCWORST_180NM,
+            DEMO_CALIBRE_XRC_RULES_180NM,
+            DEMO_IRCX_180NM,
+            derive_db_at_corner,
+            detect_file_beol_corner,
+            invert_unified_db_from_spf,
+            scan_pdk_parasitic_sources,
+        )
+
+        # Auto-detect corner from header & path without false hits on SVRF NOMINAL
+        self.assertEqual(detect_file_beol_corner("rcworst/rules", DEMO_CALIBRE_XRC_RCWORST_180NM)[0], "RCMAX")
+        self.assertEqual(detect_file_beol_corner("typical/rules", DEMO_CALIBRE_XRC_RULES_180NM)[0], "TYPICAL")
+        self.assertEqual(detect_file_beol_corner("stack_cworst.itf", "")[0], "CMAX")
+        self.assertEqual(detect_file_beol_corner("stack_rcbest.proc", "")[0], "RCMIN")
+        self.assertIsNone(detect_file_beol_corner("rules", "PEX THICKNESS metal1 NOMINAL 0.530\n")[0])
+
+        # Single rcworst file fed without corner arg -> stored natively as RCMAX (zero double-scaling!)
+        r1 = scan_pdk_parasitic_sources(inline_files={"stack.ircx": DEMO_IRCX_180NM}, pdk_id="180nm")
+        self.assertEqual(r1["corner"], "RCMAX")
+        self.assertEqual(r1["native_corners"], ["RCMAX"])
+        m1_raw = r1["db"]["beol_layers"]["M1"]["r_sq_ohm"]
+        self.assertAlmostEqual(derive_db_at_corner(r1["db"], "RCMAX")["beol_layers"]["M1"]["r_sq_ohm"], m1_raw, places=4)
+
+        # Dual-corner pair loaded simultaneously -> BOTH stored natively; missing CMAX derives from TYPICAL
+        r2 = scan_pdk_parasitic_sources(
+            inline_files={"typical/rules": DEMO_CALIBRE_XRC_RULES_180NM, "rcworst/rules": DEMO_CALIBRE_XRC_RCWORST_180NM},
+            pdk_id="180nm",
+        )
+        self.assertEqual(r2["native_corners"], ["RCMAX", "TYPICAL"])
+        self.assertEqual(derive_db_at_corner(r2["db"], "TYPICAL")["meta"]["corner_derivation"], "NATIVE_RULE_FILE")
+        self.assertEqual(derive_db_at_corner(r2["db"], "RCMAX")["meta"]["corner_derivation"], "NATIVE_RULE_FILE")
+        self.assertEqual(derive_db_at_corner(r2["db"], "CMAX")["meta"]["corner_derivation"], "DERIVED_FROM_TYPICAL")
+        self.assertAlmostEqual(derive_db_at_corner(r2["db"], "RCMAX")["beol_layers"]["M1"]["r_sq_ohm"], 0.099, places=3)
+
+        # SPF auto corner detection + mismatch warning
+        spf_rcw = "* StarRC rcworst extraction\n*|NET N1 10f\nR1 N1 M1:D 4.0\nC1 N1 VSS 10f\n"
+        inv_ok = invert_unified_db_from_spf(spf_rcw, pdk_id="180nm", corner=None, spf_filename="blk_rcworst.spf")
+        self.assertEqual(inv_ok["corner"], "RCMAX")
+        self.assertEqual(inv_ok["corner_mismatch_warning"], "")
+        inv_warn = invert_unified_db_from_spf(spf_rcw, pdk_id="180nm", corner="TYPICAL", spf_filename="blk_rcworst.spf")
+        self.assertIn("RCMAX", inv_warn["corner_mismatch_warning"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -62,6 +62,7 @@ from backend.pdk_rules_engine import (
 from backend.pdk_parasitic_db import (
     DEMO_ASSURA_P2LVS_180NM,
     DEMO_ASSURA_PROCFILE_180NM,
+    DEMO_CALIBRE_XRC_RCWORST_180NM,
     DEMO_CALIBRE_XRC_RULES_180NM,
     DEMO_EMX_PROC_180NM,
     DEMO_IRCX_180NM,
@@ -1766,9 +1767,15 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                             "procfile": DEMO_ASSURA_PROCFILE_180NM,
                             "p2lvsfile": DEMO_ASSURA_P2LVS_180NM,
                         }
+                    elif preset == "demo_180nm_dual_corner_pair":
+                        pdk_id = "180nm"
+                        inline_files = {
+                            "typical/rules": DEMO_CALIBRE_XRC_RULES_180NM,
+                            "rcworst/rules": DEMO_CALIBRE_XRC_RCWORST_180NM,
+                        }
                     elif preset == "demo_180nm_calibre_xrc":
                         pdk_id = "180nm"
-                        inline_files = {"rules": DEMO_CALIBRE_XRC_RULES_180NM}
+                        inline_files = {"typical/rules": DEMO_CALIBRE_XRC_RULES_180NM}
                     elif preset == "demo_12nm_partial_hide_itf":
                         pdk_id = "12nm"
                         inline_files = {
@@ -1828,13 +1835,15 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
 
                 if path == "/api/pdk/v2/invert_db":
                     pdk_id = str(body.get("pdk_id") or store.get_active_pdk().get("pdk_id", "180nm"))
-                    corner = normalize_beol_corner(str(body.get("corner") or "TYPICAL"))
+                    raw_corner = str(body.get("corner") or "").strip()
+                    corner_arg = normalize_beol_corner(raw_corner) if raw_corner else None
                     spf_txt = str(body.get("spf_text") or "").strip()
+                    spf_fn = str(body.get("spf_filename") or "").strip()
                     tool_style = str(body.get("tool_style") or "CALIBRE_XRC").upper()
                     if not spf_txt or bool(body.get("use_demo_testkey_spf", False)):
-                        spf_txt = synthesize_demo_testkey_spf(pdk_id=pdk_id, corner=corner, tool_style=tool_style)
+                        spf_txt = synthesize_demo_testkey_spf(pdk_id=pdk_id, corner=corner_arg or "TYPICAL", tool_style=tool_style)
                     base_db = body.get("base_db") or (getattr(store, "_unified_pdk_db", None) if bool(body.get("merge_with_active", True)) else None)
-                    res = invert_unified_db_from_spf(spf_txt, pdk_id=pdk_id, corner=corner, base_db=base_db)
+                    res = invert_unified_db_from_spf(spf_txt, pdk_id=pdk_id, corner=corner_arg, base_db=base_db, spf_filename=spf_fn)
                     if res.get("ok"):
                         store._unified_pdk_db = res["db"]
                     self._send_json(res)

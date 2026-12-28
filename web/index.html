@@ -1808,7 +1808,8 @@
           <div class="card-title"><span>STEP 1 · 三路自适应 PDK 扫描建库（4 维判别）</span></div>
           <div style="display:flex;gap:6px;margin-bottom:6px;min-width:0;">
             <select id="v2ScanPreset" class="mini-sel" style="flex:1;min-width:0;max-width:100%;" onchange="onV2PresetChange()">
-              <option value="demo_180nm_itf_hybrid" selected>示例 A · 180nm 明文 ITF（含 CRT1 温漂 · 路径 2 混合标定）</option>
+              <option value="demo_180nm_dual_corner_pair" selected>示例 0 · 180nm 双角同载 typical/rules + rcworst/rules（原厂分角实读）</option>
+              <option value="demo_180nm_itf_hybrid">示例 A · 180nm 明文 ITF（含 CRT1 温漂 · 路径 2 混合标定）</option>
               <option value="demo_180nm_readable_full">示例 B · 180nm 全可读规则表（6/6 域 → 路径 1 直读解析）</option>
               <option value="demo_180nm_emx_proc">示例 C · 180nm 明文 EMX .proc（width 表 + dtemp 温漂 → 路径 2）</option>
               <option value="demo_180nm_ircx_rcmax">示例 D · 180nm 明文 .ircx（rcworst 角 + TC1 → 路径 2）</option>
@@ -2250,6 +2251,16 @@ function offlineRoute(method, url, body) {
         next_action: "已配对解析 procfile + p2lvsfile 覆盖 83% 物理域（含 M1..M6 厚度/最小线宽/TC1/VIA1..VIA5）；缺项 [device_local] 用 Test-Key 补齐。",
         criteria_checks: { encryption_free_count: 2, encrypted_or_binary_count: 0, permission_denied_count: 0, recognized_formats: ["ASSURA_P2LVS", "ASSURA_PROCFILE"], coverage_pct: 83.3, covered_domains: ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r"], missing_domains: ["device_local"], parse_confidence: 0.96 },
         db: { meta: { pdk_id: "180nm", corner: "TYPICAL", route_taken: "HYBRID_CALIBRATION", coverage_pct: 83.3, frozen_sha256: "offline_assura_180" } },
+      };
+    }
+    if (preset === "demo_180nm_dual_corner_pair") {
+      return {
+        ok: true, pdk_id: "180nm", corner: "TYPICAL", native_corners: ["RCMAX", "TYPICAL"], corner_derivation: "NATIVE_RULE_FILE",
+        route: "HYBRID_CALIBRATION",
+        route_label: "路径 2 · 双角原厂规则同载 -> TYPICAL & RCMAX 各自存入真值快照",
+        next_action: "已原厂实读 TYPICAL 与 RCMAX 两角真值（零二次放大）；切换 CMAX/CMIN/RCMIN 将自动标示矩阵推算。",
+        criteria_checks: { encryption_free_count: 2, encrypted_or_binary_count: 0, permission_denied_count: 0, recognized_formats: ["CALIBRE_XRC_RULES"], coverage_pct: 83.3, covered_domains: ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r"], missing_domains: ["device_local"], parse_confidence: 0.96 },
+        db: { meta: { pdk_id: "180nm", corner: "TYPICAL", native_corners: ["RCMAX", "TYPICAL"], route_taken: "HYBRID_CALIBRATION", coverage_pct: 83.3, frozen_sha256: "offline_dual_c" } },
       };
     }
     if (preset === "demo_180nm_calibre_xrc") {
@@ -6499,8 +6510,11 @@ async function runV2ScanSources() {
       : "";
     const box = document.getElementById("v2ScanResultBox");
     if (box) {
+      const natBadges = (res.native_corners || []).map(c => `<span style="display:inline-block;padding:0 5px;margin:2px 3px 0 0;border-radius:4px;font-size:9.5px;border:1px solid #22c55e;background:rgba(34,197,94,0.16);color:#86efac;">✓ ${escHtml(c)} 原厂实读</span>`).join("");
+      const natRow = natBadges ? `<div style="margin:3px 0;">已分角入库：${natBadges}</div>` : "";
       box.innerHTML = `<div style="font-weight:700;color:${routeCol};margin-bottom:3px;">${escHtml(res.route_label || res.route)}</div>` +
         `<div>• 可读文件 <b>${ck.encryption_free_count || 0}</b> · 加密 <b>${ck.encrypted_or_binary_count || 0}</b> · 格式 <code>${escHtml((ck.recognized_formats || []).join(",") || "NONE")}</code> · 置信度 <b>${ck.parse_confidence ?? 0}</b>${res.layermap_count ? ` · LayerMap <b>${res.layermap_count}</b> 层` : ""}</div>` +
+        natRow +
         `<div style="margin:3px 0;">${pills}</div>` + emxHtml + permHtml +
         `<div style="color:#94a3b8;">下一步：${escHtml(res.next_action || "")}</div>`;
     }
@@ -6669,7 +6683,12 @@ async function runV2Predict() {
           return `<tr><td style="padding:2px 4px;"><code>${escHtml(n.net)}</code>${abTag}</td><td style="padding:2px 4px;">${n.c_device_local_ff} fF</td><td style="padding:2px 4px;color:#fde68a;">[${n.c_envelope_ff[0]} .. ${n.c_envelope_ff[1]}] fF</td><td style="padding:2px 4px;">[${n.r_envelope_ohm[0]} .. ${n.r_envelope_ohm[1]}] Ω</td></tr>`;
         }).join("");
         const dmyBadge = (res.skipped_dummies || 0) > 0 ? ` · <span style="color:#a7f3d0;">跳过 ${res.skipped_dummies} 只绑死 Dummy</span>` : "";
-        html += `<div style="font-size:9.8px;color:#93c5fd;margin-bottom:3px;">✅ Spectre 零报错语法（<code>model acs_r_tnom25</code> + <code>*1e-15</code> + <code>subckt</code> 作用域参数）${dmyBadge}</div>`;
+        const cDeriv = String(res.corner_derivation || "NATIVE");
+        const isNatC = cDeriv === "NATIVE_RULE_FILE" || cDeriv === "CALIBRATED_SPF" || cDeriv === "CALIBRATED_SNAPSHOT";
+        const cPill = isNatC
+          ? `<span style="padding:0 5px;border-radius:4px;background:rgba(34,197,94,0.18);color:#86efac;border:1px solid #22c55e;">🟢 ${escHtml(res.corner || corner)} · ${cDeriv === "CALIBRATED_SPF" ? "实提标定" : "原厂实读"}</span>`
+          : `<span style="padding:0 5px;border-radius:4px;background:rgba(245,158,11,0.18);color:#fde68a;border:1px solid #f59e0b;">🟡 ${escHtml(res.corner || corner)} · 矩阵推算 (${escHtml(cDeriv)})</span>`;
+        html += `<div style="font-size:9.8px;color:#93c5fd;margin-bottom:3px;">${cPill} · ✅ Spectre 零报错语法${dmyBadge}</div>`;
         html += `<table style="width:100%;border-collapse:collapse;font-size:10px;"><tr style="color:#94a3b8;text-align:left;"><th>节点</th><th>器件局部下界</th><th>总容包络 [紧凑..宽松]</th><th>电阻包络 (@${temp_c}°C)</th></tr>${rows}</table>`;
         if (res.honest_boundary) html += `<div style="margin-top:4px;font-size:9.8px;color:#93c5fd;">ℹ️ ${escHtml(res.honest_boundary)}</div>`;
       } else {

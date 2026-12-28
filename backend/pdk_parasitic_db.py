@@ -270,15 +270,86 @@ def normalize_beol_corner(corner: str) -> str:
     s = str(corner or "TYPICAL").strip().upper()
     if s in BEOL_CORNER_MATRIX:
         return s
-    if "RCMAX" in s or "RCWORST" in s or "RCW" in s:
+    if "RCMAX" in s or "RCWORST" in s or "RC_WORST" in s or "RC_MAX" in s or "RCW" in s:
         return "RCMAX"
-    if "RCMIN" in s or "RCBEST" in s or "RCB" in s:
+    if "RCMIN" in s or "RCBEST" in s or "RC_BEST" in s or "RC_MIN" in s or "RCB" in s:
         return "RCMIN"
-    if "CMAX" in s or "CWORST" in s or "CW" == s:
+    if "CMAX" in s or "CWORST" in s or "C_WORST" in s or "C_MAX" in s or "CW" == s or "CCWORST" in s:
         return "CMAX"
-    if "CMIN" in s or "CBEST" in s or "CB" == s:
+    if "CMIN" in s or "CBEST" in s or "C_BEST" in s or "C_MIN" in s or "CB" == s or "CCBEST" in s:
         return "CMIN"
     return "TYPICAL"
+
+
+_CORNER_TOKEN_PATTERNS: List[Tuple[re.Pattern, str]] = [
+    # Check RC* compound patterns strictly BEFORE C* patterns so rcworst never matches cworst!
+    (re.compile(r"(?:^|[^a-z0-9])(rc[_-]?worst(?:[_-]?ccworst)?(?:[_-]?t)?|rc[_-]?max(?:[_-]?ccworst)?(?:[_-]?t)?|ccworst[_-]?rcworst|rcw(?:[_-]?t)?)(?:$|[^a-z0-9])", re.I), "RCMAX"),
+    (re.compile(r"(?:^|[^a-z0-9])(rc[_-]?best(?:[_-]?ccbest)?(?:[_-]?t)?|rc[_-]?min(?:[_-]?ccbest)?(?:[_-]?t)?|ccbest[_-]?rcbest|rcb(?:[_-]?t)?)(?:$|[^a-z0-9])", re.I), "RCMIN"),
+    (re.compile(r"(?:^|[^a-z0-9])(c[_-]?worst(?:[_-]?ccworst)?(?:[_-]?t)?|c[_-]?max(?:[_-]?ccworst)?(?:[_-]?t)?|ccworst(?:[_-]?t)?|cw(?:[_-]?t)?)(?:$|[^a-z0-9])", re.I), "CMAX"),
+    (re.compile(r"(?:^|[^a-z0-9])(c[_-]?best(?:[_-]?ccbest)?(?:[_-]?t)?|c[_-]?min(?:[_-]?ccbest)?(?:[_-]?t)?|ccbest(?:[_-]?t)?|cb(?:[_-]?t)?)(?:$|[^a-z0-9])", re.I), "CMIN"),
+    (re.compile(r"(?:^|[^a-z0-9])(typical(?:[_-]?t)?|typ(?:[_-]?t)?|nominal|nom(?:[_-]?t)?)(?:$|[^a-z0-9])", re.I), "TYPICAL"),
+]
+
+
+def _match_corner_text(text_chunk: str) -> Optional[str]:
+    s = str(text_chunk or "").strip()
+    if not s:
+        return None
+    for pat, cname in _CORNER_TOKEN_PATTERNS:
+        if pat.search(s):
+            return cname
+    return None
+
+
+def detect_file_beol_corner(path_or_name: str = "", text: str = "") -> Tuple[Optional[str], str]:
+    """
+    Auto-detect the true BEOL extraction corner (TYPICAL / RCMAX / RCMIN / CMAX / CMIN)
+    of a PDK rule file or extracted `.spf` from:
+      1) Explicit file-header declarations (e.g. `CORNER := rcworst`, `process ..._typical`,
+         `Technology name: ..._rcworst`, or unambiguous top comment lines)
+      2) Directory / filename path tokens (checked right-to-left: filename first, then parent dirs).
+    Returns `(normalized_corner_or_None, evidence_tag)`.
+    Never matches SVRF syntax keywords such as `PEX THICKNESS ... NOMINAL`.
+    """
+    head = (text or "")[:8192]
+    if head:
+        # 1a. Explicit structured declarations (iRCX CORNER := ..., ITF/SPF RC_CORNER = ..., Assura process ..., Calibre Technology name: ...)
+        for decl_pat in (
+            r"^\s*(?:(?:\*|#|//)\s*)?(?:RC[_ ]?CORNER|PROCESS[_ ]?CORNER|EXTRACTION[_ ]?CORNER|CORNER)\s*:?=\s*[\"']?([A-Za-z0-9_+-]+)",
+            r"^\s*(?:(?:\*|#|//)\s*)?(?:Technology\s+name|TECHNOLOGY)\s*[:=]\s*[\"']?([A-Za-z0-9_.+-]+)",
+            r"^\s*process\s+[\"']?([A-Za-z0-9_.+-]+)",
+        ):
+            m = re.search(decl_pat, head, re.I | re.M)
+            if m:
+                c = _match_corner_text(m.group(1))
+                if c:
+                    return c, f"HEADER:{m.group(1)}"
+
+        # 1b. Unambiguous single-corner mention in top 25 comment / DSPF header lines
+        comment_corners: List[str] = []
+        for raw_ln in head.splitlines()[:25]:
+            s = raw_ln.strip()
+            if not s or not (s.startswith(("*", "#", "//", "**")) or s.upper().startswith("*|")):
+                continue
+            hits = []
+            for pat, cname in _CORNER_TOKEN_PATTERNS:
+                if pat.search(s):
+                    hits.append(cname)
+            comment_corners.extend(hits)
+        uniq = sorted(set(comment_corners))
+        if len(uniq) == 1:
+            return uniq[0], "HEADER_COMMENT"
+
+    # 2. Path / directory / filename components (right-to-left: file name first, then parent folders)
+    if path_or_name:
+        parts = [p for p in re.split(r"[\\/]+", str(path_or_name).strip()) if p]
+        for part in reversed(parts):
+            stem = re.sub(r"\.(?:itf|ircx|ict|proc|rules|rcx|xrc|spf|dspf|txt|tbl|enc|nxtgrd|map|layermap)$", "", part, flags=re.I)
+            c = _match_corner_text(stem)
+            if c:
+                return c, f"PATH:{part}"
+
+    return None, "UNSPECIFIED"
 
 
 def resistance_at_temp(r_nom: float, temp_c: float = 25.0, tc1: float = 0.0030, tc2: float = -3.0e-7, tnom_c: float = 25.0) -> float:
@@ -372,20 +443,27 @@ def _compute_db_sha256(db: Dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(clean, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def _extract_corner_payload(db: Dict[str, Any]) -> Dict[str, Any]:
+def _extract_corner_payload(
+    db: Dict[str, Any],
+    derivation: str = "CALIBRATED_SNAPSHOT",
+    source_files: Optional[List[str]] = None,
+) -> Dict[str, Any]:
     return {
         "beol_layers": json.loads(json.dumps(db.get("beol_layers") or {})),
         "c_overlap_ff_um2": json.loads(json.dumps(db.get("c_overlap_ff_um2") or {})),
         "vias": json.loads(json.dumps(db.get("vias") or {})),
         "device_local": json.loads(json.dumps(db.get("device_local") or {})),
+        "derivation": derivation,
+        "source_files": list(source_files or []),
     }
 
 
 def derive_db_at_corner(db: Dict[str, Any], target_corner: str) -> Dict[str, Any]:
     """
     Return a Unified DB view at `target_corner` (TYPICAL / CMAX / CMIN / RCMAX / RCMIN).
-    Uses a stored calibrated corner snapshot if present; otherwise transforms cleanly using
-    the physically orthogonal 5-corner BEOL matrix (CMAX: C up, R down; CMIN: C down, R up).
+    Uses a stored native/calibrated corner snapshot if present; otherwise transforms cleanly
+    (preferring native TYPICAL as anchor when available) via the physically orthogonal
+    5-corner BEOL matrix (CMAX: C up, R down; CMIN: C down, R up).
     """
     tgt = normalize_beol_corner(target_corner)
     cur = normalize_beol_corner((db.get("meta") or {}).get("corner", "TYPICAL"))
@@ -398,7 +476,9 @@ def derive_db_at_corner(db: Dict[str, Any], target_corner: str) -> Dict[str, Any
         out["vias"] = json.loads(json.dumps(snap.get("vias", out["vias"])))
         out["device_local"] = json.loads(json.dumps(snap.get("device_local", out["device_local"])))
         out["meta"]["corner"] = tgt
-        out["meta"]["corner_derivation"] = "CALIBRATED_SNAPSHOT"
+        out["meta"]["corner_derivation"] = snap.get("derivation") or "CALIBRATED_SNAPSHOT"
+        if snap.get("source_files"):
+            out["meta"]["corner_source_files"] = list(snap["source_files"])
         out["meta"]["frozen_sha256"] = _compute_db_sha256(out)
         return out
 
@@ -406,6 +486,15 @@ def derive_db_at_corner(db: Dict[str, Any], target_corner: str) -> Dict[str, Any
         out["meta"]["corner"] = tgt
         out["meta"].setdefault("corner_derivation", "NATIVE")
         return out
+
+    # If a native TYPICAL snapshot exists, anchor scaling cleanly from TYPICAL rather than an extreme corner
+    if cur != "TYPICAL" and "TYPICAL" in snaps and isinstance(snaps["TYPICAL"], dict):
+        typ_snap = snaps["TYPICAL"]
+        out["beol_layers"] = json.loads(json.dumps(typ_snap.get("beol_layers", out["beol_layers"])))
+        out["c_overlap_ff_um2"] = json.loads(json.dumps(typ_snap.get("c_overlap_ff_um2", out["c_overlap_ff_um2"])))
+        out["vias"] = json.loads(json.dumps(typ_snap.get("vias", out["vias"])))
+        out["device_local"] = json.loads(json.dumps(typ_snap.get("device_local", out["device_local"])))
+        cur = "TYPICAL"
 
     f_cur = BEOL_CORNER_MATRIX[cur]
     f_tgt = BEOL_CORNER_MATRIX[tgt]
@@ -2185,6 +2274,7 @@ def scan_pdk_parasitic_sources(
     """
     inspected: List[Dict[str, Any]] = []
     readable_texts: Dict[str, str] = {}
+    file_corners: Dict[str, Optional[str]] = {}
     encrypted_files: List[str] = []
     permission_denied_files: List[str] = []
     layermap_files: List[str] = []
@@ -2229,7 +2319,11 @@ def scan_pdk_parasitic_sources(
             return
         txt = raw_b.decode("utf-8", errors="replace")
         fmt, doms = _classify_rule_format(txt, p.name)
-        inspected.append({"file": label, "readable": True, "encryption_note": enc_reason, "format": fmt, "domains": doms})
+        det_c, det_src = detect_file_beol_corner(label, txt)
+        inspected.append({
+            "file": label, "readable": True, "encryption_note": enc_reason,
+            "format": fmt, "domains": doms, "detected_corner": det_c, "corner_source": det_src,
+        })
         if fmt == "LAYERMAP":
             layermap_files.append(label)
             layermap_parsed.update(parse_layermap_text(txt))
@@ -2239,6 +2333,7 @@ def scan_pdk_parasitic_sources(
             sparam_bag[label] = txt
         elif fmt in ("ITF", "IRCX", "EMX_PROC", "ICT", "ASSURA_PROCFILE", "ASSURA_P2LVS", "CALIBRE_XRC_RULES", "RC_TABLE"):
             readable_texts[label] = txt
+            file_corners[label] = det_c
             if fmt in ("ITF", "IRCX", "EMX_PROC", "ICT", "ASSURA_PROCFILE", "CALIBRE_XRC_RULES"):
                 candidate_stack_files.append(label)
 
@@ -2255,7 +2350,8 @@ def scan_pdk_parasitic_sources(
             continue
         p = pathlib.Path(fp_s)
         if p.is_file():
-            _ingest_local_file(p, p.name, explicit_role="EMX_PROC" if "EMX_PROC" in role_tag else role_tag)
+            lbl = f"{p.parent.name}/{p.name}" if p.parent.name else p.name
+            _ingest_local_file(p, lbl, explicit_role="EMX_PROC" if "EMX_PROC" in role_tag else role_tag)
             if role_tag in ("RULE_FILE", "EMX_PROC"):
                 explicit_stack_given = True
         else:
@@ -2298,7 +2394,11 @@ def scan_pdk_parasitic_sources(
         else:
             txt = content if isinstance(content, str) else raw_b.decode("utf-8", errors="replace")
             fmt, doms = _classify_rule_format(txt, fn)
-            inspected.append({"file": fn, "readable": True, "encryption_note": enc_reason, "format": fmt, "domains": doms})
+            det_c, det_src = detect_file_beol_corner(fn, txt)
+            inspected.append({
+                "file": fn, "readable": True, "encryption_note": enc_reason,
+                "format": fmt, "domains": doms, "detected_corner": det_c, "corner_source": det_src,
+            })
             if fmt == "LAYERMAP":
                 layermap_files.append(fn)
                 layermap_parsed.update(parse_layermap_text(txt))
@@ -2308,28 +2408,86 @@ def scan_pdk_parasitic_sources(
                 sparam_bag[fn] = txt
             elif fmt in ("ITF", "IRCX", "EMX_PROC", "ICT", "ASSURA_PROCFILE", "ASSURA_P2LVS", "CALIBRE_XRC_RULES", "RC_TABLE"):
                 readable_texts[fn] = txt
+                file_corners[fn] = det_c
                 if fmt in ("ITF", "IRCX", "EMX_PROC", "ICT", "ASSURA_PROCFILE", "CALIBRE_XRC_RULES"):
                     candidate_stack_files.append(fn)
 
-    # Guard against multi-stack collision when scanning a full PDK directory without explicit single-file selection
-    selected_texts = dict(readable_texts)
-    multi_stack_warning = ""
-    if (not explicit_stack_given) and len(candidate_stack_files) > 1:
-        c_key = normalize_beol_corner(corner).lower()
-        chosen = next((f for f in candidate_stack_files if c_key in f.lower()), candidate_stack_files[0])
-        selected_texts = {
-            k: v for k, v in readable_texts.items()
-            if (k == chosen) or (k not in candidate_stack_files)
-        }
-        multi_stack_warning = (
-            f"目录中发现 {len(candidate_stack_files)} 份金属栈文件，为防多套 Metal Option 互相覆盖，"
-            f"仅解析首选文件 `{chosen}`；如需切换其他金属栈，请显式指定目标规则文件或 EMX `.proc`。"
-        )
+    # Multi-corner bucketing (V2.3.2):
+    # Separate files by auto-detected BEOL corner (TYPICAL / RCMAX / CMAX / CMIN / RCMIN)
+    # so typical/rules + rcworst/rules (or primary + corner2 EMX .proc) are EACH parsed natively
+    # into db["corner_snapshots"][corner] without overwriting or double-scaling!
+    req_corner = normalize_beol_corner(corner)
+    shared_texts: Dict[str, str] = {k: v for k, v in readable_texts.items() if file_corners.get(k) is None}
+    corner_buckets: Dict[str, Dict[str, str]] = {}
+    for k, v in readable_texts.items():
+        dc = file_corners.get(k)
+        if dc is not None:
+            corner_buckets.setdefault(dc, {})[k] = v
 
-    parsed_res = parse_readable_pdk_rules(selected_texts, pdk_id=pdk_id, corner=corner)
-    db = parsed_res["db"]
-    if multi_stack_warning:
-        db["meta"]["warnings"] = [multi_stack_warning] + list(db["meta"].get("warnings") or [])
+    if not corner_buckets and readable_texts:
+        corner_buckets[req_corner] = dict(readable_texts)
+    elif corner_buckets and shared_texts:
+        # Attach corner-agnostic auxiliary files (e.g. shared p2lvsfile or device_local.tbl) to every corner bucket
+        for dc in corner_buckets:
+            for sk, sv in shared_texts.items():
+                corner_buckets[dc].setdefault(sk, sv)
+
+    multi_stack_warnings: List[str] = []
+    corner_auto_note = ""
+    per_corner_parsed: Dict[str, Dict[str, Any]] = {}
+    corner_files_map: Dict[str, List[str]] = {}
+    stack_set = set(candidate_stack_files)
+
+    for c_name, bucket in sorted(corner_buckets.items()):
+        bucket_stacks = [f for f in bucket if f in stack_set]
+        sel_bucket = dict(bucket)
+        if (not explicit_stack_given) and len(bucket_stacks) > 1:
+            chosen = bucket_stacks[0]
+            sel_bucket = {k: v for k, v in bucket.items() if (k == chosen) or (k not in stack_set)}
+            multi_stack_warnings.append(
+                f"工艺角 {c_name} 下发现 {len(bucket_stacks)} 份同角金属栈文件，为防不同 Metal Option 互相覆盖，"
+                f"仅解析首选 `{chosen}`；如需切换金属栈请显式指定单份规则文件。"
+            )
+        corner_files_map[c_name] = sorted(sel_bucket.keys())
+        per_corner_parsed[c_name] = parse_readable_pdk_rules(sel_bucket, pdk_id=pdk_id, corner=c_name)
+
+    if per_corner_parsed:
+        if req_corner in per_corner_parsed:
+            primary_corner = req_corner
+        elif "TYPICAL" in per_corner_parsed:
+            primary_corner = "TYPICAL"
+        else:
+            primary_corner = sorted(per_corner_parsed.keys())[0]
+            if primary_corner != req_corner:
+                corner_auto_note = (
+                    f"已从文件/头部自动识别工艺角为 {primary_corner}（原厂实读），"
+                    f"已按 {primary_corner} 入库以防按 {req_corner} 误存导致二次缩放。"
+                )
+        parsed_res = per_corner_parsed[primary_corner]
+        db = parsed_res["db"]
+        db["meta"]["corner"] = primary_corner
+        db["meta"]["corner_derivation"] = "NATIVE_RULE_FILE"
+        db["meta"]["corner_source_files"] = corner_files_map.get(primary_corner, [])
+        db.setdefault("corner_snapshots", {})
+        for c_name, cres in per_corner_parsed.items():
+            db["corner_snapshots"][c_name] = _extract_corner_payload(
+                cres["db"],
+                derivation="NATIVE_RULE_FILE",
+                source_files=corner_files_map.get(c_name, []),
+            )
+        db["meta"]["native_corners"] = sorted(db["corner_snapshots"].keys())
+        selected_texts = {k: v for c_b in corner_files_map.values() for k in c_b if k in readable_texts}
+    else:
+        parsed_res = parse_readable_pdk_rules({}, pdk_id=pdk_id, corner=req_corner)
+        db = parsed_res["db"]
+        db["meta"]["native_corners"] = []
+        selected_texts = {}
+
+    extra_warns = list(multi_stack_warnings)
+    if corner_auto_note:
+        extra_warns.append(corner_auto_note)
+    if extra_warns:
+        db["meta"]["warnings"] = extra_warns + list(db["meta"].get("warnings") or [])
     if permission_denied_files:
         db["meta"]["warnings"] = list(db["meta"].get("warnings") or []) + [
             f"检测到 {len(permission_denied_files)} 份工艺规则文件权限受限 (PermissionError)，已自动跳过并建议走 Test-Key 或指定可读文件。"
@@ -2376,6 +2534,10 @@ def scan_pdk_parasitic_sources(
         "ok": True,
         "pdk_id": pdk_id,
         "corner": db["meta"]["corner"],
+        "corner_derivation": db["meta"].get("corner_derivation", "NATIVE"),
+        "detected_corners": sorted(per_corner_parsed.keys()),
+        "native_corners": db["meta"].get("native_corners", []),
+        "corner_files_map": corner_files_map,
         "route": route,
         "route_label": route_label,
         "next_action": next_action,
@@ -2970,12 +3132,15 @@ def _net_p2p_resistance(edges: List[Tuple[str, str, float]]) -> float:
 def invert_unified_db_from_spf(
     spf_text: str,
     pdk_id: str = "180nm",
-    corner: str = "TYPICAL",
+    corner: Optional[str] = None,
     base_db: Optional[Dict[str, Any]] = None,
     default_mos_w_um: float = 24.0,
+    spf_filename: str = "",
 ) -> Dict[str, Any]:
     """
     Invert a Unified Process Parasitic DB from `.spf` (StarRC DSPF OR Calibre xRC):
+      - Auto-detects BEOL corner (TYPICAL / RCMAX / CMAX / CMIN / RCMIN) from `spf_filename`
+        and `.spf` header comments to avoid storing an `rcworst` SPF as `TYPICAL`.
       - Auto-detects 6-in-1 Orthogonal Test-Key `.spf` (`TK_*` nets) -> clean regression of ALL
         6 domains with ZERO circuit-routing contamination.
       - Falls back seamlessly to Circuit-Agnostic Generic Inversion for ANY arbitrary functional
@@ -2983,8 +3148,20 @@ def invert_unified_db_from_spf(
         `routing_contamination_risk = "HIGH"` and advising Test-Key calibration.
       - Preserves high-confidence DIRECT_PARSE layers from `base_db` in Hybrid mode.
     """
-    db = json.loads(json.dumps(base_db)) if base_db else build_default_unified_db(pdk_id=pdk_id, corner=corner)
     raw = (spf_text or "").strip()
+    det_c, det_src = detect_file_beol_corner(spf_filename, raw[:4096])
+    corner_mismatch_warning = ""
+    if corner and str(corner).strip():
+        c_norm = normalize_beol_corner(str(corner))
+        if det_c and det_c != c_norm:
+            corner_mismatch_warning = (
+                f"⚠️ .spf 文件/头部识别工艺角为 {det_c}（依据 {det_src}），与指定角 {c_norm} 不一致；"
+                f"请核对防止把 {det_c} 后提结果误存入 {c_norm} 导致二次缩放。"
+            )
+    else:
+        c_norm = det_c or "TYPICAL"
+
+    db = json.loads(json.dumps(base_db)) if base_db else build_default_unified_db(pdk_id=pdk_id, corner=c_norm)
     if not raw:
         return {"ok": False, "error": "spf_text is empty", "db": db}
 
@@ -3219,18 +3396,28 @@ def invert_unified_db_from_spf(
     db["meta"]["covered_domains"] = covered_list
     db["meta"]["missing_domains"] = missing_list
     db["meta"]["coverage_pct"] = round(100.0 * len(covered_list) / len(ALL_PARASITIC_DOMAINS), 1)
-    c_norm = normalize_beol_corner(corner)
+    if corner_mismatch_warning:
+        warnings.insert(0, corner_mismatch_warning)
     db["meta"]["corner"] = c_norm
-    db["meta"]["corner_derivation"] = "CALIBRATED_SNAPSHOT"
+    db["meta"]["corner_derivation"] = "CALIBRATED_SPF"
     src_tag = f"{mode} ({parsed['nr']:,}R + {parsed['nc']:,}C · {len(updated_keys)}项更新 @ {c_norm})"
     db["meta"]["calibration_sources"] = list(db["meta"].get("calibration_sources") or []) + [src_tag]
     db["meta"]["warnings"] = warnings
-    db.setdefault("corner_snapshots", {})[c_norm] = _extract_corner_payload(db)
+    db.setdefault("corner_snapshots", {})[c_norm] = _extract_corner_payload(
+        db,
+        derivation="CALIBRATED_SPF",
+        source_files=[spf_filename] if spf_filename else [],
+    )
+    db["meta"]["native_corners"] = sorted(db["corner_snapshots"].keys())
     db["meta"]["frozen_sha256"] = _compute_db_sha256(db)
 
     return {
         "ok": True,
         "mode": mode,
+        "corner": c_norm,
+        "detected_corner": det_c,
+        "corner_source": det_src,
+        "corner_mismatch_warning": corner_mismatch_warning,
         "routing_contamination_risk": contamination_risk,
         "parsed_r": parsed["nr"],
         "parsed_c": parsed["nc"],
@@ -3239,7 +3426,7 @@ def invert_unified_db_from_spf(
         "updated_keys": updated_keys,
         "db": db,
         "summary": (
-            f"已按 {mode} 解析 {parsed['nr']:,}R + {parsed['nc']:,}C，成功更新 {len(updated_keys)} 项工艺参数"
+            f"已按 {mode} ({c_norm}) 解析 {parsed['nr']:,}R + {parsed['nc']:,}C，成功更新 {len(updated_keys)} 项工艺参数"
             f"（覆盖 {db['meta']['coverage_pct']:.0f}% 物理域 · 布线混叠风险={contamination_risk}）。"
         ),
     }
@@ -3706,6 +3893,8 @@ def predict_circuit_from_unified_db(
             "ok": True,
             "mode": "LAYOUT_GEOMETRY_FAST_CALC",
             "corner": c_norm,
+            "corner_derivation": (active_db.get("meta") or {}).get("corner_derivation", "NATIVE"),
+            "native_corners": sorted((active_db.get("corner_snapshots") or {}).keys()),
             "temp_c": round(float(temp_c), 1),
             "double_gate": bool(double_gate),
             "db_sha256": (active_db.get("meta") or {}).get("frozen_sha256", ""),
@@ -3747,6 +3936,8 @@ def predict_circuit_from_unified_db(
             "ok": True,
             "mode": "FLOORPLAN_PREROUTE",
             "corner": c_norm,
+            "corner_derivation": (active_db.get("meta") or {}).get("corner_derivation", "NATIVE"),
+            "native_corners": sorted((active_db.get("corner_snapshots") or {}).keys()),
             "temp_c": round(float(temp_c), 1),
             "double_gate": bool(double_gate),
             "db_sha256": (active_db.get("meta") or {}).get("frozen_sha256", ""),
@@ -4002,6 +4193,8 @@ def predict_circuit_from_unified_db(
         "ok": True,
         "mode": "SCHEMATIC_ONLY",
         "corner": c_norm,
+        "corner_derivation": (active_db.get("meta") or {}).get("corner_derivation", "NATIVE"),
+        "native_corners": sorted((active_db.get("corner_snapshots") or {}).keys()),
         "corner_factors": cf_now,
         "temp_c": round(float(temp_c), 1),
         "temp_metal_r_factor": t_r_factor,
@@ -4249,6 +4442,53 @@ CAPACITANCE NEARBODY metal1 WITH SHIELD metal1 MASK
 [
     PROPERTY C
     C = length() * (exp(-0.95 - 0.82 * distance()) + 0.285 / pow(distance() , 0.995)) * 3.07 * pow((width1() + width2()) / 2 , 0.094) * (0.031 * (thickness1() + thickness2()) / 2 + 0.010) * m34NB_COEF
+]
+"""
+
+DEMO_CALIBRE_XRC_RCWORST_180NM = """// 180nm Plaintext Calibre xRC Rules Sample (RCWORST Corner)
+// Technology name: sample_180nm_1p6m_rcworst
+RESISTANCE SHEET metal6 [0.0125 0]
+RESISTANCE SHEET metal2 [0.0960 0]
+RESISTANCE SHEET metal1 [0.0990 0]
+PEX RESISTANCE PARAMETERS metal6 TC1 3.60e-3 TC2 -1.2e-7
+PEX RESISTANCE PARAMETERS metal2 TC1 3.40e-3 TC2 -1.0e-6
+PEX RESISTANCE PARAMETERS metal1 TC1 3.40e-3 TC2 -1.0e-6
+CAPACITANCE ORDER poly metal1 metal2 metal6
+RESISTANCE CONNECTION metal2 metal1 [0.472 0]
+PEX THICKNESS metal1 NOMINAL 0.470000
+PEX THICKNESS metal2 NOMINAL 0.470000
+PEX THICKNESS metal6 NOMINAL 3.150000
+CAPACITANCE INTRINSIC PLATE metal1 MASK
+[
+    PROPERTY C
+    C = 0.0365 * area()
+]
+CAPACITANCE INTRINSIC PLATE metal2 MASK
+[
+    PROPERTY C
+    C = 0.0162 * area()
+]
+CAPACITANCE INTRINSIC PLATE metal6 MASK
+[
+    PROPERTY C
+    C = 0.0063 * area()
+]
+CAPACITANCE CROSSOVER PLATE metal1 metal2 MASK
+[
+    PROPERTY C
+    C = 0.0455 * area()
+]
+CAPACITANCE INTRINSIC FRINGE metal1 MASK
+[
+    PROPERTY C
+    if (distance() <= 0.0) {
+        C = length() * 0.178 * pow(width() , 0.070) * (0.095 * thickness() + 0.230) * m34IN0_COEF
+    }
+]
+CAPACITANCE NEARBODY metal1 WITH SHIELD metal1 MASK
+[
+    PROPERTY C
+    C = length() * (exp(-0.90 - 0.78 * distance()) + 0.340 / pow(distance() , 0.995)) * 3.07 * pow((width1() + width2()) / 2 , 0.094) * (0.031 * (thickness1() + thickness2()) / 2 + 0.010) * m34NB_COEF
 ]
 """
 
