@@ -61,11 +61,15 @@ from backend.pdk_rules_engine import (
 )
 from backend.pdk_parasitic_db import (
     DEMO_ITF_180NM,
+    DEMO_SPECTRE_DIFF_AMP_28NM,
+    DEMO_SPECTRE_FINFET_INV_TIA_12NM,
     DEMO_SPICE_CURRENT_REUSE_180NM,
     DEMO_VERIFY_GEOMETRIES_180NM,
     build_default_unified_db,
+    derive_db_at_corner,
     generate_orthogonal_testkey_coupon,
     invert_unified_db_from_spf,
+    normalize_beol_corner,
     predict_circuit_from_unified_db,
     scan_pdk_parasitic_sources,
     synthesize_demo_testkey_spf,
@@ -1744,6 +1748,18 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                             "rcmax_28nm.nxtgrd": "STARRC_NXTGRD ENCRYPTED BINARY RULE FILE",
                             "calibre_28nm.xrc.enc": "CALIBRE ENCRYPTED RULE DECK",
                         }
+                    elif preset == "demo_12nm_partial_hide_itf":
+                        pdk_id = "12nm"
+                        inline_files = {
+                            "stack_12nm_rcmax.itf": (
+                                "* 12nm BEOL ITF Header (plaintext comments followed by hidden encrypted body)\n"
+                                "TECHNOLOGY = NODE_12NM\n"
+                                "#beginHide~\n"
+                                "c3RhcnJjX2VuY3J5cHRlZF9wYXlsb2Fk\n"
+                                "#endHide\n"
+                            ),
+                            "qrc_12nm.ict": "process \"node_12nm\" {\n  use_encryption stronger\n  encrypted { payload }\n}\n",
+                        }
                     elif str(body.get("rule_text") or "").strip():
                         fn = str(body.get("rule_filename") or "user_rules.itf").strip()
                         inline_files[fn] = str(body.get("rule_text"))
@@ -1772,7 +1788,7 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
 
                 if path == "/api/pdk/v2/invert_db":
                     pdk_id = str(body.get("pdk_id") or store.get_active_pdk().get("pdk_id", "180nm"))
-                    corner = str(body.get("corner") or "TYPICAL")
+                    corner = normalize_beol_corner(str(body.get("corner") or "TYPICAL"))
                     spf_txt = str(body.get("spf_text") or "").strip()
                     tool_style = str(body.get("tool_style") or "CALIBRE_XRC").upper()
                     if not spf_txt or bool(body.get("use_demo_testkey_spf", False)):
@@ -1787,11 +1803,23 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                 if path == "/api/pdk/v2/verify_db":
                     db = body.get("db") or getattr(store, "_unified_pdk_db", None) or build_default_unified_db(pdk_id=store.get_active_pdk().get("pdk_id", "180nm"))
                     gt_spf = str(body.get("ground_truth_spf") or "").strip()
+                    hot_spf = str(body.get("hot_ground_truth_spf") or "").strip()
+                    temp_c = float(body.get("temp_c", 25.0))
+                    hot_corner = normalize_beol_corner(str(body.get("hot_corner") or "RCMAX"))
+                    hot_temp_c = float(body.get("hot_temp_c", 110.0))
+                    double_gate = bool(body.get("double_gate", True))
                     geoms = body.get("layout_geometries") or DEMO_VERIFY_GEOMETRIES_180NM
                     if not gt_spf:
                         noise_pct = float(body.get("demo_noise_pct", 2.5))
-                        gt_spf = synthesize_demo_verify_spf(db, noise_pct=noise_pct)
-                    res = verify_parasitic_db_accuracy(db, ground_truth_spf=gt_spf, layout_geometries=geoms)
+                        gt_spf = synthesize_demo_verify_spf(db, noise_pct=noise_pct, temp_c=temp_c)
+                        if bool(body.get("dual_corner_demo", True)) and not hot_spf:
+                            hot_db = derive_db_at_corner(db, hot_corner)
+                            hot_spf = synthesize_demo_verify_spf(hot_db, noise_pct=noise_pct + 0.6, temp_c=hot_temp_c)
+                    res = verify_parasitic_db_accuracy(
+                        db, ground_truth_spf=gt_spf, layout_geometries=geoms,
+                        temp_c=temp_c, double_gate=double_gate,
+                        hot_ground_truth_spf=hot_spf, hot_corner=hot_corner, hot_temp_c=hot_temp_c,
+                    )
                     store._unified_pdk_db = res["db"]
                     self._send_json(res)
                     return
@@ -1799,12 +1827,25 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                 if path == "/api/pdk/v2/predict":
                     db = body.get("db") or getattr(store, "_unified_pdk_db", None) or build_default_unified_db(pdk_id=store.get_active_pdk().get("pdk_id", "180nm"))
                     mode = str(body.get("mode") or "SCHEMATIC_ONLY").upper()
-                    spice_txt = str(body.get("spice_netlist") or DEMO_SPICE_CURRENT_REUSE_180NM)
+                    n_preset = str(body.get("netlist_preset") or "").strip().lower()
+                    preset_map = {
+                        "demo_180nm_ota": DEMO_SPICE_CURRENT_REUSE_180NM,
+                        "demo_28nm_ch": DEMO_SPECTRE_DIFF_AMP_28NM,
+                        "demo_12nm_inv_tia": DEMO_SPECTRE_FINFET_INV_TIA_12NM,
+                    }
+                    spice_txt = str(body.get("spice_netlist") or preset_map.get(n_preset) or DEMO_SPICE_CURRENT_REUSE_180NM)
                     geoms = body.get("layout_geometries") or DEMO_VERIFY_GEOMETRIES_180NM
                     fp_state = store.get_snapshot() if mode == "FLOORPLAN_PREROUTE" else None
+                    corner = str(body.get("corner") or "").strip() or None
+                    temp_c = float(body.get("temp_c", 25.0))
+                    double_gate = bool(body.get("double_gate", True))
+                    apply_cpe_dedup = bool(body.get("apply_cpe_dedup", True))
+                    include_ind = bool(body.get("include_inductance", True))
                     res = predict_circuit_from_unified_db(
                         db=db, mode=mode, spice_netlist=spice_txt,
                         layout_geometries=geoms, floorplan_state=fp_state,
+                        corner=corner, temp_c=temp_c, double_gate=double_gate,
+                        apply_cpe_dedup=apply_cpe_dedup, include_inductance=include_ind,
                     )
                     self._send_json(res)
                     return

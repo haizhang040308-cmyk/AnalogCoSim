@@ -642,6 +642,120 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
         ans_v2 = answer_platform_question("三路建库和正交 Test-Key 怎么解决 Calibre xRC 布线混叠和 0 个参数问题？", {}, {}, {})
         self.assertIn("PDK_V2_THREE_PATH_TESTKEY", {h["code"] for h in ans_v2["knowledge_hits"]})
 
+    def test_15d_v21_cross_circuit_5corner_temp_and_cpe_dedup(self):
+        from backend.pdk_parasitic_db import (
+            DEMO_ITF_180NM,
+            DEMO_SPECTRE_DIFF_AMP_28NM,
+            DEMO_SPECTRE_FINFET_INV_TIA_12NM,
+            DEMO_SPICE_CURRENT_REUSE_180NM,
+            DEMO_VERIFY_GEOMETRIES_180NM,
+            build_default_unified_db,
+            derive_db_at_corner,
+            parse_arbitrary_spice_netlist,
+            predict_circuit_from_unified_db,
+            scan_pdk_parasitic_sources,
+            synthesize_demo_verify_spf,
+            verify_parasitic_db_accuracy,
+        )
+
+        # 1. Partial-encryption detection beyond first 4096 bytes (#beginHide~ & use_encryption)
+        long_header = ("* plaintext foundry header line\n" * 180) + "#beginHide~\nENCRYPTED_PAYLOAD\n#endHide\n"
+        qrc_enc = 'process "node_x" {\n  use_encryption stronger\n  encrypted { payload }\n}\n'
+        r_hide = scan_pdk_parasitic_sources(
+            inline_files={"stack.itf": long_header, "qrc.ict": qrc_enc}, pdk_id="12nm"
+        )
+        self.assertEqual(r_hide["route"], "TESTKEY_PEX")
+        self.assertEqual(r_hide["criteria_checks"]["encrypted_or_binary_count"], 2)
+
+        # 2. Direct ITF CRT1/CRT2 temperature coefficient parsing
+        r_itf = scan_pdk_parasitic_sources(inline_files={"p180.itf": DEMO_ITF_180NM}, pdk_id="180nm")
+        self.assertAlmostEqual(r_itf["db"]["beol_layers"]["M1"]["tc1_per_c"], 0.0034, places=4)
+        self.assertEqual(r_itf["db"]["beol_layers"]["M1"]["tc_source"], "DIRECT_PARSE_ITF")
+
+        # 3. Physically orthogonal 5-corner BEOL matrix (CMAX: C up, R DOWN; CMIN: C down, R UP!)
+        db_typ = build_default_unified_db("180nm", "TYPICAL")
+        evals = {}
+        for cor in ("TYPICAL", "CMAX", "CMIN", "RCMAX", "RCMIN"):
+            p = predict_circuit_from_unified_db(
+                db_typ, mode="LAYOUT_GEOMETRY_FAST_CALC",
+                layout_geometries=DEMO_VERIFY_GEOMETRIES_180NM, corner=cor, temp_c=25.0,
+            )
+            evals[cor] = p["nets"][0]
+        self.assertGreater(evals["CMAX"]["c_tot_ff"], evals["TYPICAL"]["c_tot_ff"])
+        self.assertLess(evals["CMAX"]["r_eff_ohm"], evals["TYPICAL"]["r_eff_ohm"])
+        self.assertLess(evals["CMIN"]["c_tot_ff"], evals["TYPICAL"]["c_tot_ff"])
+        self.assertGreater(evals["CMIN"]["r_eff_ohm"], evals["TYPICAL"]["r_eff_ohm"])
+        rc_prod = {k: v["c_tot_ff"] * v["r_eff_ohm"] for k, v in evals.items()}
+        self.assertEqual(max(rc_prod, key=rc_prod.get), "RCMAX")
+        self.assertEqual(min(rc_prod, key=rc_prod.get), "RCMIN")
+
+        # 4. Physical TCR temperature scaling (-40C < 25C < 110C)
+        r_m40 = predict_circuit_from_unified_db(db_typ, mode="LAYOUT_GEOMETRY_FAST_CALC", layout_geometries=DEMO_VERIFY_GEOMETRIES_180NM, temp_c=-40.0)["nets"][0]["r_eff_ohm"]
+        r_25 = evals["TYPICAL"]["r_eff_ohm"]
+        r_110 = predict_circuit_from_unified_db(db_typ, mode="LAYOUT_GEOMETRY_FAST_CALC", layout_geometries=DEMO_VERIFY_GEOMETRIES_180NM, temp_c=110.0)["nets"][0]["r_eff_ohm"]
+        self.assertLess(r_m40, r_25)
+        self.assertGreater(r_110, r_25 * 1.15)
+
+        # 5. Cross-circuit parsing & directly runnable wrapper (180nm SPICE, 28nm Spectre XM*, 12nm FinFET nfin)
+        p_180 = predict_circuit_from_unified_db(db_typ, mode="SCHEMATIC_ONLY", spice_netlist=DEMO_SPICE_CURRENT_REUSE_180NM, corner="RCMAX", temp_c=85.0)
+        self.assertIn("subckt DEMO_CR_OTA_PEX_AWARE", p_180["surrogate_scs"])
+        self.assertIn("Cgd_MN_INP (MN_INP_gi MN_INP_di)", p_180["surrogate_scs"])
+        self.assertIn("Rs_MN_INP (MN_INP_si VTAIL)", p_180["surrogate_scs"])
+        self.assertIn("Cdiff_", p_180["surrogate_scs"])
+        self.assertIn("tc1=", p_180["surrogate_scs"])
+        self.assertIn("tnom=25", p_180["surrogate_scs"])
+
+        db_28 = build_default_unified_db("28nm", "TYPICAL")
+        p_28 = predict_circuit_from_unified_db(db_28, mode="SCHEMATIC_ONLY", spice_netlist=DEMO_SPECTRE_DIFF_AMP_28NM, corner="RCMAX", temp_c=110.0)
+        self.assertEqual(p_28["device_count"], 10)  # all 6 XM* + 4 XR* parsed, zero dropped!
+        self.assertEqual(p_28["role_summary"]["RF_CORE"], 4)
+        self.assertEqual(p_28["role_summary"]["NATIVE_BIAS_OR_LONGL"], 2)
+        self.assertIn("cctmod=0 rctmod=0 rgtmod=0", p_28["surrogate_scs"])
+        self.assertIn("[KEEP_NATIVE_CPE] XM_B1", p_28["surrogate_scs"])
+        self.assertGreaterEqual(len(p_28["diff_pairs"]), 3)
+
+        db_12 = build_default_unified_db("12nm", "TYPICAL")
+        parsed_12 = parse_arbitrary_spice_netlist(DEMO_SPECTRE_FINFET_INV_TIA_12NM, db=db_12)
+        mp0 = next(d for d in parsed_12["devices"] if d["name"] == "MP0")
+        self.assertEqual(mp0["nfin"], 4)
+        self.assertAlmostEqual(mp0["w_um"], 32 * 4 * 0.0385, delta=0.05)  # exact FinFET width, NOT 10u!
+        p_12_dg = predict_circuit_from_unified_db(db_12, mode="SCHEMATIC_ONLY", spice_netlist=DEMO_SPECTRE_FINFET_INV_TIA_12NM, double_gate=True)
+        p_12_sg = predict_circuit_from_unified_db(db_12, mode="SCHEMATIC_ONLY", spice_netlist=DEMO_SPECTRE_FINFET_INV_TIA_12NM, double_gate=False)
+        self.assertIn("cctsmod=0 cctdmod=0", p_12_dg["surrogate_scs"])
+        self.assertIn("[KEEP_NATIVE_CPE] M_BREF", p_12_dg["surrogate_scs"])
+        self.assertIn("rctmod=0", p_12_dg["surrogate_scs"])
+        # Single-gate must strictly yield higher gate resistance than double-gate!
+        in_dg = next(n for n in p_12_dg["nets"] if n["net"] == "IN")
+        in_sg = next(n for n in p_12_sg["nets"] if n["net"] == "IN")
+        self.assertGreater(in_sg["r_envelope_ohm"][0], in_dg["r_envelope_ohm"][0])
+
+        # 6. Area-coupled wire span: large W=200u stage must get longer span than small W=4u stage
+        small_ckt = ".subckt S IN OUT VDD VSS\nM1 OUT IN VSS VSS nch w=4u l=0.18u nf=2\n.ends\n"
+        big_ckt = ".subckt B IN OUT VDD VSS\nM1 OUT IN VSS VSS nch w=200u l=0.18u nf=50\n.ends\n"
+        ps = predict_circuit_from_unified_db(db_typ, mode="SCHEMATIC_ONLY", spice_netlist=small_ckt)
+        pb = predict_circuit_from_unified_db(db_typ, mode="SCHEMATIC_ONLY", spice_netlist=big_ckt)
+        self.assertGreater(pb["nets"][0]["l_span_envelope_um"][0], ps["nets"][0]["l_span_envelope_um"][0])
+
+        # 7. Verification gate catches C_gnd vs C_cpl error cancellation AND passes dual-corner/dual-temp check
+        ev0 = predict_circuit_from_unified_db(db_typ, mode="LAYOUT_GEOMETRY_FAST_CALC", layout_geometries=DEMO_VERIFY_GEOMETRIES_180NM)["nets"][0]
+        # Make C_gnd +35% and C_cpl -20% so C_tot cancels to ~1% error
+        cg_fake = ev0["c_gnd_ff"] * 1.35
+        cc_fake = max(0.5, ev0["c_tot_ff"] - cg_fake)
+        cancel_spf = f"*|NET NET12 {cg_fake+cc_fake:.2f}f\nr1 NET12:1 NET12:2 {ev0['r_eff_ohm']:.3f}\nc1 NET12:1 VSS {cg_fake:.3f}f\nc2 NET12:2 AGG:1 {cc_fake:.3f}f\n"
+        v_can = verify_parasitic_db_accuracy(db_typ, cancel_spf, layout_geometries=[DEMO_VERIFY_GEOMETRIES_180NM[0]])["verification"]
+        self.assertTrue(v_can["cancellation_warning"])
+        self.assertEqual(v_can["status"], "WARN")
+
+        gt_25 = synthesize_demo_verify_spf(db_typ, noise_pct=2.0, temp_c=25.0)
+        gt_110 = synthesize_demo_verify_spf(derive_db_at_corner(db_typ, "RCMAX"), noise_pct=2.5, temp_c=110.0)
+        v_dual = verify_parasitic_db_accuracy(
+            db_typ, gt_25, layout_geometries=DEMO_VERIFY_GEOMETRIES_180NM,
+            temp_c=25.0, hot_ground_truth_spf=gt_110, hot_corner="RCMAX", hot_temp_c=110.0,
+        )["verification"]
+        self.assertEqual(v_dual["status"], "PASS")
+        self.assertEqual(v_dual["extreme_corner_check"]["status"], "PASS")
+        self.assertEqual(v_dual["extreme_corner_check"]["temp_c"], 110.0)
+
     def test_16_repro_scripts_and_standalone_snapshot(self):
         for script in (CASE1_DIR / "run_case1_repro.py", CASE2_DIR / "run_case2_repro.py"):
             r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=15)

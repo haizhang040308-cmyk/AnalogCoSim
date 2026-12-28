@@ -205,18 +205,25 @@ TOOL_SPECS: List[Dict[str, Any]] = [
     },
     {
         "name": "acs_build_verify_predict_pdk_db",
-        "description": "AnalogCoSim V2.0 End-to-End Unified Process Parasitic DB Pipeline: invert/merge from Orthogonal Test-Key or arbitrary circuit .spf (Calibre xRC & StarRC), run mandatory Accuracy Verification Gate (PASS/WARN/DOWNGRADE_REQUIRED), and predict via 3 decoupled modes (SCHEMATIC_ONLY arbitrary SPICE netlist envelope, FLOORPLAN_PREROUTE, or LAYOUT_GEOMETRY_FAST_CALC).",
+        "description": "AnalogCoSim V2.1 End-to-End Unified Process Parasitic DB Pipeline: invert/merge from Orthogonal Test-Key or arbitrary circuit .spf (Calibre xRC & StarRC), run split C_gnd/C_cpl/R & dual-corner/dual-temp Accuracy Verification Gate, and predict via 3 decoupled modes across 5 BEOL corners (TYPICAL/CMAX/CMIN/RCMAX/RCMIN) & temperature (tc1/tc2/tnom=25) with automatic Planar/FinFET CPE deduplication.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "pdk_id": {"type": "string", "default": "180nm"},
-                "corner": {"type": "string", "default": "TYPICAL"},
+                "corner": {"type": "string", "enum": ["TYPICAL", "CMAX", "CMIN", "RCMAX", "RCMIN"], "default": "TYPICAL"},
+                "predict_corner": {"type": "string", "enum": ["TYPICAL", "CMAX", "CMIN", "RCMAX", "RCMIN"]},
+                "temp_c": {"type": "number", "default": 25.0},
+                "double_gate": {"type": "boolean", "default": True},
+                "apply_cpe_dedup": {"type": "boolean", "default": True},
                 "spf_text": {"type": "string", "description": "Optional extracted .spf text (Test-Key or arbitrary circuit)."},
                 "spf_path": {"type": "string", "description": "Optional local .spf path."},
                 "use_demo_testkey_spf": {"type": "boolean", "default": False},
                 "verify_spf_text": {"type": "string", "description": "Optional ground-truth verification .spf text."},
+                "hot_verify_spf_text": {"type": "string", "description": "Optional extreme-corner/high-temp verification .spf text."},
+                "hot_corner": {"type": "string", "default": "RCMAX"},
+                "hot_temp_c": {"type": "number", "default": 110.0},
                 "predict_mode": {"type": "string", "enum": ["SCHEMATIC_ONLY", "FLOORPLAN_PREROUTE", "LAYOUT_GEOMETRY_FAST_CALC"], "default": "SCHEMATIC_ONLY"},
-                "spice_netlist": {"type": "string", "description": "Arbitrary SPICE/Spectre subcircuit netlist for SCHEMATIC_ONLY prediction."},
+                "spice_netlist": {"type": "string", "description": "Arbitrary SPICE/Spectre subcircuit netlist (Planar or FinFET nfin) for SCHEMATIC_ONLY prediction."},
                 "layout_geometries": {"type": "array", "description": "Optional per-net layout geometries for verification or Mode-3 fast calculation."},
             },
         },
@@ -394,10 +401,23 @@ def execute_mcp_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -> D
             db = build_default_unified_db(pdk_id=pdk_id, corner=corner)
         ver_res = None
         geoms = args.get("layout_geometries") or DEMO_VERIFY_GEOMETRIES_180NM
+        temp_c = float(args.get("temp_c", 25.0))
+        double_gate = bool(args.get("double_gate", True))
+        apply_cpe_dedup = bool(args.get("apply_cpe_dedup", True))
+        hot_corner = str(args.get("hot_corner", "RCMAX"))
+        hot_temp_c = float(args.get("hot_temp_c", 110.0))
         if args.get("verify_spf_text"):
-            ver_res = verify_parasitic_db_accuracy(db, str(args["verify_spf_text"]), layout_geometries=geoms)["verification"]
+            ver_res = verify_parasitic_db_accuracy(
+                db, str(args["verify_spf_text"]), layout_geometries=geoms,
+                temp_c=temp_c, double_gate=double_gate,
+                hot_ground_truth_spf=str(args.get("hot_verify_spf_text") or ""),
+                hot_corner=hot_corner, hot_temp_c=hot_temp_c,
+            )["verification"]
         elif bool(args.get("use_demo_testkey_spf", False)):
-            ver_res = verify_parasitic_db_accuracy(db, synthesize_demo_verify_spf(db), layout_geometries=geoms)["verification"]
+            ver_res = verify_parasitic_db_accuracy(
+                db, synthesize_demo_verify_spf(db, temp_c=temp_c), layout_geometries=geoms,
+                temp_c=temp_c, double_gate=double_gate,
+            )["verification"]
         pred_res = None
         if args.get("spice_netlist") or args.get("layout_geometries"):
             pred_res = predict_circuit_from_unified_db(
@@ -405,6 +425,10 @@ def execute_mcp_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -> D
                 mode=str(args.get("predict_mode", "SCHEMATIC_ONLY")),
                 spice_netlist=str(args.get("spice_netlist") or ""),
                 layout_geometries=geoms,
+                corner=str(args.get("predict_corner") or corner),
+                temp_c=temp_c,
+                double_gate=double_gate,
+                apply_cpe_dedup=apply_cpe_dedup,
             )
         return {
             "ok": True,

@@ -251,6 +251,100 @@ _NODE_DEFAULTS: Dict[str, Dict[str, Any]] = {
 }
 
 
+# Physically orthogonal 5-corner BEOL scaling matrix relative to TYPICAL.
+# Key semiconductor physics:
+#   - CMAX (Cworst): wider/thicker metal, thinner dielectric -> C increases, R decreases!
+#   - CMIN (Cbest) : narrower/thinner metal, thicker dielectric -> C decreases, R increases!
+#   - RCMAX (RCworst): narrower metal + tight sidewall coupling -> R*C product maximized
+#   - RCMIN (RCbest) : R*C product minimized
+BEOL_CORNER_MATRIX: Dict[str, Dict[str, float]] = {
+    "TYPICAL": {"r": 1.00, "c_area": 1.00, "c_fringe": 1.00, "c_lat": 1.00, "c_ov": 1.00, "via_r": 1.00, "dev_c": 1.00, "dev_r": 1.00},
+    "CMAX":    {"r": 0.90, "c_area": 1.20, "c_fringe": 1.18, "c_lat": 1.24, "c_ov": 1.20, "via_r": 0.94, "dev_c": 1.12, "dev_r": 0.94},
+    "CMIN":    {"r": 1.12, "c_area": 0.82, "c_fringe": 0.84, "c_lat": 0.78, "c_ov": 0.82, "via_r": 1.08, "dev_c": 0.90, "dev_r": 1.06},
+    "RCMAX":   {"r": 1.22, "c_area": 1.10, "c_fringe": 1.16, "c_lat": 1.22, "c_ov": 1.12, "via_r": 1.20, "dev_c": 1.10, "dev_r": 1.18},
+    "RCMIN":   {"r": 0.82, "c_area": 0.88, "c_fringe": 0.86, "c_lat": 0.82, "c_ov": 0.88, "via_r": 0.84, "dev_c": 0.90, "dev_r": 0.85},
+}
+
+
+def normalize_beol_corner(corner: str) -> str:
+    s = str(corner or "TYPICAL").strip().upper()
+    if s in BEOL_CORNER_MATRIX:
+        return s
+    if "RCMAX" in s or "RCWORST" in s or "RCW" in s:
+        return "RCMAX"
+    if "RCMIN" in s or "RCBEST" in s or "RCB" in s:
+        return "RCMIN"
+    if "CMAX" in s or "CWORST" in s or "CW" == s:
+        return "CMAX"
+    if "CMIN" in s or "CBEST" in s or "CB" == s:
+        return "CMIN"
+    return "TYPICAL"
+
+
+def resistance_at_temp(r_nom: float, temp_c: float = 25.0, tc1: float = 0.0030, tc2: float = -3.0e-7, tnom_c: float = 25.0) -> float:
+    """Evaluate physical temperature-dependent resistance: R(T) = R(Tnom) * (1 + tc1*dT + tc2*dT^2)."""
+    dt = float(temp_c) - float(tnom_c)
+    factor = max(0.20, 1.0 + float(tc1) * dt + float(tc2) * dt * dt)
+    return float(r_nom) * factor
+
+
+def _default_metal_tc(node_nm: int, idx: int, total: int) -> Tuple[float, float, float]:
+    """Return physically representative (tc1_per_c, tc2_per_c2, l_ph_um) for BEOL layer index."""
+    if node_nm >= 180:
+        # AlCu legacy BEOL
+        tc1 = 0.0035 if idx < total - 1 else 0.0038
+        tc2 = -2.0e-7
+    elif idx <= 2:
+        # Lower fine Cu (surface/grain-boundary scattering lowers effective TCR)
+        tc1 = 0.0020 if node_nm <= 16 else 0.0024
+        tc2 = -4.0e-7
+    else:
+        # Upper intermediate & thick Cu layers
+        tc1 = 0.0034
+        tc2 = -3.8e-7
+    l_ph = round(max(0.24, 0.40 - 0.018 * idx), 3)
+    return tc1, tc2, l_ph
+
+
+def _default_device_arch(node_nm: int) -> Dict[str, Any]:
+    """Return node-class architecture descriptor (Planar vs FinFET) & CPE deduplication policy."""
+    if node_nm <= 16:
+        return {
+            "arch": "finfet",
+            "w_per_fin_nm": 38.5,
+            "default_nfin": 4,
+            "short_l_max_nm": 45.0,
+            "cpe_disable_flags": "cctsmod=0 cctdmod=0 rctsmod=0 rctdmod=0 rgtmod=0",
+            "res_cpe_flag": "rctmod=0",
+            "double_gate_rg_mult": 1.0,
+            "single_gate_rg_mult": 2.15,
+            "source": "FALLBACK",
+        }
+    if node_nm <= 45:
+        return {
+            "arch": "planar",
+            "w_per_fin_nm": 0.0,
+            "default_nfin": 0,
+            "short_l_max_nm": max(float(node_nm) * 2.5, 65.0),
+            "cpe_disable_flags": "cctmod=0 rctmod=0 rgtmod=0",
+            "res_cpe_flag": "rctmod=0",
+            "double_gate_rg_mult": 1.0,
+            "single_gate_rg_mult": 2.8,
+            "source": "FALLBACK",
+        }
+    return {
+        "arch": "planar",
+        "w_per_fin_nm": 0.0,
+        "default_nfin": 0,
+        "short_l_max_nm": float(node_nm) * 2.2,
+        "cpe_disable_flags": "",
+        "res_cpe_flag": "",
+        "double_gate_rg_mult": 1.0,
+        "single_gate_rg_mult": 3.0,
+        "source": "FALLBACK",
+    }
+
+
 def _normalize_node_key(pdk_id: str) -> str:
     s = str(pdk_id or "180nm").lower()
     if s in _NODE_DEFAULTS:
@@ -263,11 +357,12 @@ def _normalize_node_key(pdk_id: str) -> str:
 
 def _compute_db_sha256(db: Dict[str, Any]) -> str:
     clean = {
-        "schema_version": db.get("schema_version", "2.0"),
+        "schema_version": db.get("schema_version", "2.1"),
         "beol_layers": db.get("beol_layers", {}),
         "c_overlap_ff_um2": db.get("c_overlap_ff_um2", {}),
         "vias": db.get("vias", {}),
         "device_local": db.get("device_local", {}),
+        "device_arch": db.get("device_arch", {}),
         "meta_key": {
             "pdk_id": (db.get("meta") or {}).get("pdk_id", ""),
             "corner": (db.get("meta") or {}).get("corner", ""),
@@ -277,64 +372,172 @@ def _compute_db_sha256(db: Dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(clean, sort_keys=True).encode("utf-8")).hexdigest()
 
 
+def _extract_corner_payload(db: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "beol_layers": json.loads(json.dumps(db.get("beol_layers") or {})),
+        "c_overlap_ff_um2": json.loads(json.dumps(db.get("c_overlap_ff_um2") or {})),
+        "vias": json.loads(json.dumps(db.get("vias") or {})),
+        "device_local": json.loads(json.dumps(db.get("device_local") or {})),
+    }
+
+
+def derive_db_at_corner(db: Dict[str, Any], target_corner: str) -> Dict[str, Any]:
+    """
+    Return a Unified DB view at `target_corner` (TYPICAL / CMAX / CMIN / RCMAX / RCMIN).
+    Uses a stored calibrated corner snapshot if present; otherwise transforms cleanly using
+    the physically orthogonal 5-corner BEOL matrix (CMAX: C up, R down; CMIN: C down, R up).
+    """
+    tgt = normalize_beol_corner(target_corner)
+    cur = normalize_beol_corner((db.get("meta") or {}).get("corner", "TYPICAL"))
+    out = json.loads(json.dumps(db))
+    snaps = out.get("corner_snapshots") or {}
+    if tgt in snaps and isinstance(snaps[tgt], dict):
+        snap = snaps[tgt]
+        out["beol_layers"] = json.loads(json.dumps(snap.get("beol_layers", out["beol_layers"])))
+        out["c_overlap_ff_um2"] = json.loads(json.dumps(snap.get("c_overlap_ff_um2", out["c_overlap_ff_um2"])))
+        out["vias"] = json.loads(json.dumps(snap.get("vias", out["vias"])))
+        out["device_local"] = json.loads(json.dumps(snap.get("device_local", out["device_local"])))
+        out["meta"]["corner"] = tgt
+        out["meta"]["corner_derivation"] = "CALIBRATED_SNAPSHOT"
+        out["meta"]["frozen_sha256"] = _compute_db_sha256(out)
+        return out
+
+    if tgt == cur:
+        out["meta"]["corner"] = tgt
+        out["meta"].setdefault("corner_derivation", "NATIVE")
+        return out
+
+    f_cur = BEOL_CORNER_MATRIX[cur]
+    f_tgt = BEOL_CORNER_MATRIX[tgt]
+    kr = f_tgt["r"] / f_cur["r"]
+    kca = f_tgt["c_area"] / f_cur["c_area"]
+    kcf = f_tgt["c_fringe"] / f_cur["c_fringe"]
+    kcl = f_tgt["c_lat"] / f_cur["c_lat"]
+    kov = f_tgt["c_ov"] / f_cur["c_ov"]
+    kvr = f_tgt["via_r"] / f_cur["via_r"]
+    kdc = f_tgt["dev_c"] / f_cur["dev_c"]
+    kdr = f_tgt["dev_r"] / f_cur["dev_r"]
+
+    for mk, m in (out.get("beol_layers") or {}).items():
+        m["r_sq_ohm"] = round(float(m.get("r_sq_ohm", 0.08)) * kr, 4)
+        m["c_area_ff_um2"] = round(float(m.get("c_area_ff_um2", 0.036)) * kca, 4)
+        m["c_fringe_ff_um"] = round(float(m.get("c_fringe_ff_um", 0.056)) * kcf, 4)
+        m["c_lat_a_ff_um"] = round(float(m.get("c_lat_a_ff_um", 0.09)) * kcl, 4)
+        m["c_lat_b_ff_um"] = round(float(m.get("c_lat_b_ff_um", 0.008)) * kcl, 4)
+    out["c_overlap_ff_um2"] = {k: round(float(v) * kov, 4) for k, v in (out.get("c_overlap_ff_um2") or {}).items()}
+    for vk, v in (out.get("vias") or {}).items():
+        v["r_via_ohm"] = round(float(v.get("r_via_ohm", 4.5)) * kvr, 3)
+    for dk in ("nmos", "pmos"):
+        d = (out.get("device_local") or {}).get(dk) or {}
+        for k, val in list(d.items()):
+            if not isinstance(val, (int, float)):
+                continue
+            if k.startswith("c_"):
+                d[k] = round(float(val) * kdc, 4)
+            elif k.startswith("k_r"):
+                d[k] = round(float(val) * kdr, 2)
+    for pk, ck, rk in (("resistor", "c_sub_ff_um2", "r_head_1stripe_ohm"), ("capacitor", "c_bot_ff_um2", "r_lead_ohm")):
+        p = (out.get("device_local") or {}).get(pk) or {}
+        if isinstance(p.get(ck), (int, float)):
+            p[ck] = round(float(p[ck]) * kdc, 4)
+        if isinstance(p.get(rk), (int, float)):
+            p[rk] = round(float(p[rk]) * kdr, 3)
+
+    out["meta"]["corner"] = tgt
+    out["meta"]["corner_derivation"] = f"DERIVED_FROM_{cur}"
+    out["meta"]["frozen_sha256"] = _compute_db_sha256(out)
+    return out
+
+
 def build_default_unified_db(pdk_id: str = "180nm", corner: str = "TYPICAL") -> Dict[str, Any]:
-    """Create a schema-valid Unified Process Parasitic DB initialized with explicit FALLBACK priors."""
+    """Create a schema-valid V2.1 Unified Process Parasitic DB with 5-corner physics & TCR."""
     nk = _normalize_node_key(pdk_id)
     spec = _NODE_DEFAULTS[nk]
-    c_scale = 1.18 if "MAX" in corner.upper() else (0.85 if "MIN" in corner.upper() else 1.0)
-    r_scale = 1.22 if "MAX" in corner.upper() else (0.82 if "MIN" in corner.upper() else 1.0)
+    node_nm = int(spec["node_nm"])
+    c_norm = normalize_beol_corner(corner)
+    cf = BEOL_CORNER_MATRIX[c_norm]
 
     beol: Dict[str, Dict[str, Any]] = {}
-    for name, rsq, wmin, smin, carea, cfr, clata, calpha, clatb in spec["metals"]:
+    n_met = len(spec["metals"])
+    for idx, (name, rsq, wmin, smin, carea, cfr, clata, calpha, clatb) in enumerate(spec["metals"]):
+        tc1, tc2, l_ph = _default_metal_tc(node_nm, idx, n_met)
         beol[name] = {
-            "r_sq_ohm": round(rsq * r_scale, 4),
+            "r_sq_ohm": round(rsq * cf["r"], 4),
             "w_min_um": wmin,
             "s_min_um": smin,
             "w_bias_um": 0.0,
-            "c_area_ff_um2": round(carea * c_scale, 4),
-            "c_fringe_ff_um": round(cfr * c_scale, 4),
-            "c_lat_a_ff_um": round(clata * c_scale, 4),
+            "c_area_ff_um2": round(carea * cf["c_area"], 4),
+            "c_fringe_ff_um": round(cfr * cf["c_fringe"], 4),
+            "c_lat_a_ff_um": round(clata * cf["c_lat"], 4),
             "c_lat_alpha": calpha,
-            "c_lat_b_ff_um": round(clatb * c_scale, 4),
+            "c_lat_b_ff_um": round(clatb * cf["c_lat"], 4),
+            "l_ph_um": l_ph,
+            "tc1_per_c": tc1,
+            "tc2_per_c2": tc2,
+            "tnom_c": 25.0,
             "source": "FALLBACK",
         }
-    c_ov = {k: round(v * c_scale, 4) for k, v in spec["c_ov"].items()}
+    c_ov = {k: round(v * cf["c_ov"], 4) for k, v in spec["c_ov"].items()}
     vias: Dict[str, Dict[str, Any]] = {}
-    for vname, frm, to, r_v, imax in spec["vias"]:
+    for v_idx, (vname, frm, to, r_v, imax) in enumerate(spec["vias"]):
+        v_tc1 = 0.0018 if v_idx <= 2 else 0.0031
         vias[vname] = {
             "from": frm, "to": to,
-            "r_via_ohm": round(r_v * r_scale, 3),
+            "r_via_ohm": round(r_v * cf["via_r"], 3),
             "i_max_ma": imax,
+            "tc1_per_c": v_tc1,
+            "tc2_per_c2": -3.0e-7,
+            "tnom_c": 25.0,
             "source": "FALLBACK",
         }
     dev = {
-        "nmos": {**{k: round(v * (c_scale if k.startswith("c_") else r_scale), 4) for k, v in spec["nmos"].items()}, "source": "FALLBACK"},
-        "pmos": {**{k: round(v * (c_scale if k.startswith("c_") else r_scale), 4) for k, v in spec["pmos"].items()}, "source": "FALLBACK"},
-        "resistor": {**spec["resistor"], "source": "FALLBACK"},
-        "capacitor": {**spec["capacitor"], "source": "FALLBACK"},
+        "nmos": {
+            **{k: round(v * (cf["dev_c"] if k.startswith("c_") else cf["dev_r"]), 4) for k, v in spec["nmos"].items()},
+            "tc1_per_c": 0.0018, "tc2_per_c2": -3.5e-7, "tnom_c": 25.0, "source": "FALLBACK",
+        },
+        "pmos": {
+            **{k: round(v * (cf["dev_c"] if k.startswith("c_") else cf["dev_r"]), 4) for k, v in spec["pmos"].items()},
+            "tc1_per_c": 0.0018, "tc2_per_c2": -3.5e-7, "tnom_c": 25.0, "source": "FALLBACK",
+        },
+        "resistor": {
+            "c_sub_ff_um2": round(spec["resistor"]["c_sub_ff_um2"] * cf["dev_c"], 4),
+            "r_head_1stripe_ohm": round(spec["resistor"]["r_head_1stripe_ohm"] * cf["dev_r"], 3),
+            "tc1_per_c": 0.0012, "tc2_per_c2": -2.0e-7, "tnom_c": 25.0, "source": "FALLBACK",
+        },
+        "capacitor": {
+            "c_bot_ff_um2": round(spec["capacitor"]["c_bot_ff_um2"] * cf["dev_c"], 4),
+            "r_lead_ohm": round(spec["capacitor"]["r_lead_ohm"] * cf["dev_r"], 3),
+            "tc1_per_c": 0.0028, "tc2_per_c2": -3.0e-7, "tnom_c": 25.0, "source": "FALLBACK",
+        },
     }
     db: Dict[str, Any] = {
-        "schema_version": "2.0",
+        "schema_version": "2.1",
         "meta": {
             "pdk_id": pdk_id or nk,
-            "node_nm": spec["node_nm"],
-            "corner": corner.upper(),
+            "node_nm": node_nm,
+            "corner": c_norm,
+            "corner_derivation": "NATIVE",
+            "supported_corners": list(BEOL_CORNER_MATRIX.keys()),
             "route_taken": "FALLBACK_BASELINE",
             "coverage_pct": 0.0,
             "covered_domains": [],
             "missing_domains": list(ALL_PARASITIC_DOMAINS),
-            "bsim_double_count_mode": "LPE0",
+            "bsim_double_count_mode": "CPE_DEDUP_AUTO",
             "calibration_sources": [],
             "warnings": ["当前仅加载节点默认先验 (FALLBACK)，尚未经明文规则解析或 Test-Key PEX 实测标定。"],
             "frozen_sha256": "",
         },
+        "device_arch": _default_device_arch(node_nm),
         "beol_layers": beol,
         "c_overlap_ff_um2": c_ov,
         "vias": vias,
         "device_local": dev,
+        "corner_snapshots": {},
         "verification": {
             "status": "UNVERIFIED",
             "c_mape_pct": None,
+            "c_gnd_mape_pct": None,
+            "c_cpl_mape_pct": None,
             "r_mape_pct": None,
             "net_count": 0,
             "worst_net": "",
@@ -357,10 +560,24 @@ def _is_encrypted_or_binary(raw_bytes: bytes, filename: str = "") -> Tuple[bool,
     sample = raw_bytes[:4096]
     if b"\x00" in sample:
         return True, "包含 NUL 二进制字节"
-    upper_s = sample.upper()
-    for marker in (b"ENCRYPTED", b"CALIBRE ENCRYPT", b"$ENCRYPT", b"BEGIN PGP", b"STARRC_NXTGRD", b"PROTECTED_DATA"):
-        if marker in upper_s:
-            return True, f"检出加密头标记 ({marker.decode('ascii', errors='ignore')})"
+    # Scan full read buffer (up to 256KB) so partially-encrypted ITF/ICT files
+    # with long plaintext headers followed by #beginHide~ or use_encryption are caught!
+    full_upper = raw_bytes[:262144].upper()
+    for marker, desc in (
+        (b"#BEGINHIDE", "Synopsys StarRC 半加密区 (#beginHide)"),
+        (b"USE_ENCRYPTION", "Cadence QRC 加密指令 (use_encryption)"),
+        (b"BEGIN_ENCRYPT", "规则加密块 (BEGIN_ENCRYPT)"),
+        (b"CALIBRE ENCRYPT", "Calibre 加密规则头"),
+        (b"$ENCRYPT", "规则加密标记 ($ENCRYPT)"),
+        (b"BEGIN PGP", "PGP 加密内容"),
+        (b"STARRC_NXTGRD", "StarRC 二进制 GRD 头"),
+        (b"PROTECTED_DATA", "受保护加密数据块"),
+        (b"ENCRYPTED", "加密头标记 (ENCRYPTED)"),
+    ):
+        if marker in full_upper:
+            return True, f"检出{desc}"
+    if re.search(rb"\bENCRYPTED\s*\{", full_upper):
+        return True, "检出加密代码块 (encrypted { ... })"
     non_print = sum(1 for b in sample if b < 9 or (13 < b < 32) or b > 126)
     ratio = non_print / max(len(sample), 1)
     # Allow UTF-8 Chinese comments, but reject high binary garbage
@@ -496,6 +713,9 @@ def parse_readable_pdk_rules(
                     wmin = _fval("WMIN", 0.2) or 0.2
                     smin = _fval("SMIN", wmin) or wmin
                     wbias = _fval("WBIAS", 0.0) or 0.0
+                    crt1 = _fval("CRT1")
+                    crt2 = _fval("CRT2")
+                    tc1_def, tc2_def, l_ph_def = _default_metal_tc(int(db["meta"]["node_nm"]), len(parsed_metals), 6)
                     h_sub = max(z_cur, 0.12)
                     er_eff = (er_weighted / er_thick) if er_thick > 0 else last_er
                     c_area = EPS0_FF_PER_UM * er_eff / h_sub
@@ -513,6 +733,11 @@ def parse_readable_pdk_rules(
                         "c_lat_a_ff_um": round(max(0.010, min(0.35, c_lat_a)), 4),
                         "c_lat_alpha": 0.88,
                         "c_lat_b_ff_um": 0.008,
+                        "l_ph_um": l_ph_def,
+                        "tc1_per_c": round(crt1, 6) if crt1 is not None else tc1_def,
+                        "tc2_per_c2": crt2 if crt2 is not None else tc2_def,
+                        "tnom_c": 25.0,
+                        "tc_source": "DIRECT_PARSE_ITF" if crt1 is not None else "FALLBACK",
                         "source": "DIRECT_PARSE_ITF",
                     }
                     parsed_metals[name] = entry
@@ -526,11 +751,16 @@ def parse_readable_pdk_rules(
                     frm = _sval("FROM", "M1")
                     to = _sval("TO", "M2")
                     imax = _fval("IMAX_MA", 0.5) or 0.5
+                    vcrt1 = _fval("CRT1")
+                    vcrt2 = _fval("CRT2")
                     if rpv and rpv > 0:
                         parsed_vias[name] = {
                             "from": frm, "to": to,
                             "r_via_ohm": round(rpv, 3),
                             "i_max_ma": round(imax, 3),
+                            "tc1_per_c": round(vcrt1, 6) if vcrt1 is not None else 0.0022,
+                            "tc2_per_c2": vcrt2 if vcrt2 is not None else -3.0e-7,
+                            "tnom_c": 25.0,
                             "source": "DIRECT_PARSE_ITF",
                         }
                         covered.add("via_r")
@@ -587,6 +817,9 @@ def parse_readable_pdk_rules(
                     c_area = EPS0_FF_PER_UM * er_eff / h_sub
                     c_fringe = EPS0_FF_PER_UM * er_eff * (0.77 * ((th / h_sub) ** 0.25) + 0.35 * ((wmin / h_sub) ** 0.25))
                     c_lat_a = EPS0_FF_PER_UM * last_er * th * 1.15
+                    tc1_v = _ict_f(("temp_tc1", "tc1", "crt1"))
+                    tc2_v = _ict_f(("temp_tc2", "tc2", "crt2"))
+                    tc1_def, tc2_def, l_ph_def = _default_metal_tc(int(db["meta"]["node_nm"]), len(parsed_metals), 6)
                     parsed_metals[name] = {
                         "r_sq_ohm": round(rsq if rsq and rsq > 0 else 0.08, 4),
                         "w_min_um": round(wmin, 4), "s_min_um": round(smin, 4), "w_bias_um": 0.0,
@@ -594,6 +827,11 @@ def parse_readable_pdk_rules(
                         "c_fringe_ff_um": round(max(0.015, min(0.18, c_fringe)), 4),
                         "c_lat_a_ff_um": round(max(0.010, min(0.35, c_lat_a)), 4),
                         "c_lat_alpha": 0.88, "c_lat_b_ff_um": 0.008,
+                        "l_ph_um": l_ph_def,
+                        "tc1_per_c": round(tc1_v, 6) if tc1_v is not None else tc1_def,
+                        "tc2_per_c2": tc2_v if tc2_v is not None else tc2_def,
+                        "tnom_c": 25.0,
+                        "tc_source": "DIRECT_PARSE_ICT" if tc1_v is not None else "FALLBACK",
                         "source": "DIRECT_PARSE_ICT",
                     }
                     metal_z[name] = (z_cur, z_cur + th, last_er)
@@ -603,6 +841,7 @@ def parse_readable_pdk_rules(
                     covered.update(["beol_c_area_fringe", "beol_c_lateral"])
                 elif kind == "via":
                     rv = _ict_f(("contact_resistance", "resistance", "rpv"))
+                    vtc1 = _ict_f(("temp_tc1", "tc1", "crt1"))
                     mm_b = re.search(r"\bbottom_layer\s+[\"']?(\w+)", body, re.I)
                     mm_t = re.search(r"\btop_layer\s+[\"']?(\w+)", body, re.I)
                     if rv and rv > 0:
@@ -610,6 +849,8 @@ def parse_readable_pdk_rules(
                             "from": (mm_b.group(1).upper() if mm_b else "M1"),
                             "to": (mm_t.group(1).upper() if mm_t else "M2"),
                             "r_via_ohm": round(rv, 3), "i_max_ma": 0.5,
+                            "tc1_per_c": round(vtc1, 6) if vtc1 is not None else 0.0022,
+                            "tc2_per_c2": -3.0e-7, "tnom_c": 25.0,
                             "source": "DIRECT_PARSE_ICT",
                         }
                         covered.add("via_r")
@@ -655,12 +896,34 @@ def parse_readable_pdk_rules(
                         }
                         covered.add("via_r")
                         hit_tbl = True
+            elif up_ln.startswith("DEVICE_ARCH "):
+                kv_s = {k.lower(): v.strip("\"'") for k, v in re.findall(r"([A-Za-z0-9_]+)\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s]+)", ln)}
+                if "arch" in kv_s:
+                    db["device_arch"]["arch"] = kv_s["arch"].lower()
+                if "w_per_fin_nm" in kv_s:
+                    try:
+                        db["device_arch"]["w_per_fin_nm"] = float(kv_s["w_per_fin_nm"])
+                    except ValueError:
+                        pass
+                if "short_l_max_nm" in kv_s:
+                    try:
+                        db["device_arch"]["short_l_max_nm"] = float(kv_s["short_l_max_nm"])
+                    except ValueError:
+                        pass
+                if "cpe_disable_flags" in kv_s:
+                    db["device_arch"]["cpe_disable_flags"] = kv_s["cpe_disable_flags"].replace(",", " ")
+                db["device_arch"]["source"] = "DIRECT_PARSE_TABLE"
+                hit_tbl = True
             elif up_ln.startswith("DEVICE_LOCAL "):
                 toks = ln.split()
                 if len(toks) >= 3:
                     dkind = toks[1].lower()
                     kv = {k.lower(): float(v) for k, v in re.findall(r"([A-Za-z0-9_]+)\s*=\s*([0-9eE.+\-]+)", ln)}
                     if kv and dkind in ("nmos", "pmos", "resistor", "capacitor"):
+                        if "tc1" in kv and "tc1_per_c" not in kv:
+                            kv["tc1_per_c"] = kv.pop("tc1")
+                        if "tc2" in kv and "tc2_per_c2" not in kv:
+                            kv["tc2_per_c2"] = kv.pop("tc2")
                         parsed_dev[dkind] = {**kv, "source": "DIRECT_PARSE_TABLE"}
                         covered.add("device_local")
                         hit_tbl = True
@@ -688,6 +951,11 @@ def parse_readable_pdk_rules(
                         prev["w_min_um"] = round(kv["WMIN"], 4)
                     if "SMIN" in kv:
                         prev["s_min_um"] = round(kv["SMIN"], 4)
+                    if "TC1" in kv or "CRT1" in kv:
+                        prev["tc1_per_c"] = round(kv.get("TC1", kv.get("CRT1", prev.get("tc1_per_c", 0.003))), 6)
+                        prev["tc_source"] = "DIRECT_PARSE_TABLE"
+                    if "TC2" in kv or "CRT2" in kv:
+                        prev["tc2_per_c2"] = kv.get("TC2", kv.get("CRT2", prev.get("tc2_per_c2", -3.0e-7)))
                     prev["source"] = "DIRECT_PARSE_TABLE"
                     parsed_metals[mname] = prev
                     hit_tbl = True
@@ -1685,9 +1953,13 @@ def invert_unified_db_from_spf(
     db["meta"]["covered_domains"] = covered_list
     db["meta"]["missing_domains"] = missing_list
     db["meta"]["coverage_pct"] = round(100.0 * len(covered_list) / len(ALL_PARASITIC_DOMAINS), 1)
-    src_tag = f"{mode} ({parsed['nr']:,}R + {parsed['nc']:,}C · {len(updated_keys)}项更新)"
+    c_norm = normalize_beol_corner(corner)
+    db["meta"]["corner"] = c_norm
+    db["meta"]["corner_derivation"] = "CALIBRATED_SNAPSHOT"
+    src_tag = f"{mode} ({parsed['nr']:,}R + {parsed['nc']:,}C · {len(updated_keys)}项更新 @ {c_norm})"
     db["meta"]["calibration_sources"] = list(db["meta"].get("calibration_sources") or []) + [src_tag]
     db["meta"]["warnings"] = warnings
+    db.setdefault("corner_snapshots", {})[c_norm] = _extract_corner_payload(db)
     db["meta"]["frozen_sha256"] = _compute_db_sha256(db)
 
     return {
@@ -1708,27 +1980,45 @@ def invert_unified_db_from_spf(
 
 
 # ==============================================================================
-# Stage D: Decoupled 3-Mode Predictor (Φ_PDK ⊗ G_Layout)
+# Stage D: Decoupled 3-Mode Predictor (Φ_PDK(Corner, T) ⊗ G_Layout) — V2.1
 # ==============================================================================
-def _eval_layout_net_geometry(db: Dict[str, Any], geom: Dict[str, Any]) -> Dict[str, float]:
-    """Mode 3 core math: compute exact net C_gnd, C_cpl, C_tot, R_eff from explicit layout geometry x Unified DB."""
+def _eval_layout_net_geometry(
+    db: Dict[str, Any],
+    geom: Dict[str, Any],
+    temp_c: float = 25.0,
+    double_gate: bool = True,
+) -> Dict[str, float]:
+    """
+    Mode 3 core math: compute temperature- & gate-mode-aware C_gnd, C_cpl, C_tot,
+    R_eff(25C), R_eff(temp_c), and trace inductance L_wire_pH from explicit layout geometry x Unified DB.
+    """
     beol = db.get("beol_layers") or {}
     c_ov_map = db.get("c_overlap_ff_um2") or {}
     vias = db.get("vias") or {}
     dev_loc = db.get("device_local") or {}
-    default_m = next(iter(beol.values()), {"r_sq_ohm": 0.08, "c_area_ff_um2": 0.036, "c_fringe_ff_um": 0.056, "c_lat_a_ff_um": 0.09, "c_lat_alpha": 0.85, "c_lat_b_ff_um": 0.008})
+    arch = db.get("device_arch") or _default_device_arch(int((db.get("meta") or {}).get("node_nm", 180)))
+    default_m = next(iter(beol.values()), {
+        "r_sq_ohm": 0.08, "c_area_ff_um2": 0.036, "c_fringe_ff_um": 0.056,
+        "c_lat_a_ff_um": 0.09, "c_lat_alpha": 0.85, "c_lat_b_ff_um": 0.008,
+        "l_ph_um": 0.35, "tc1_per_c": 0.0032, "tc2_per_c2": -3.5e-7, "tnom_c": 25.0,
+    })
 
     c_gnd = 0.0
     c_cpl = 0.0
-    r_ser = 0.0
+    r_ser_25 = 0.0
+    r_ser_t = 0.0
+    l_wire_ph = 0.0
 
     for seg in geom.get("segments") or []:
         lyr = str(seg.get("layer", "M2")).upper()
         m = beol.get(lyr, default_m)
         l_u = max(0.0, float(seg.get("len_um", 0.0)))
         w_u = max(0.05, float(seg.get("width_um", m.get("w_min_um", 0.25))) + float(m.get("w_bias_um", 0.0)))
-        r_ser += float(m["r_sq_ohm"]) * (l_u / w_u)
+        r_seg_25 = float(m["r_sq_ohm"]) * (l_u / w_u)
+        r_ser_25 += r_seg_25
+        r_ser_t += resistance_at_temp(r_seg_25, temp_c, float(m.get("tc1_per_c", 0.0032)), float(m.get("tc2_per_c2", -3.5e-7)), float(m.get("tnom_c", 25.0)))
         c_gnd += (float(m["c_area_ff_um2"]) * w_u + 2.0 * float(m["c_fringe_ff_um"])) * l_u
+        l_wire_ph += float(m.get("l_ph_um", 0.35)) * l_u
 
     for pc in geom.get("parallel_couplings") or []:
         lyr = str(pc.get("layer", "M2")).upper()
@@ -1748,91 +2038,310 @@ def _eval_layout_net_geometry(db: Dict[str, Any], geom: Dict[str, Any]) -> Dict[
         vn = str(v.get("via_layer", "VIA1")).upper()
         cnt = max(1, int(v.get("count", 1)))
         par = max(1, int(v.get("parallel_vias", 1)))
-        rv = float((vias.get(vn) or {"r_via_ohm": 4.5})["r_via_ohm"])
-        r_ser += (rv / par) * cnt
+        vrec = vias.get(vn) or {"r_via_ohm": 4.5, "tc1_per_c": 0.0022, "tc2_per_c2": -3.0e-7, "tnom_c": 25.0}
+        r_v_25 = (float(vrec["r_via_ohm"]) / par) * cnt
+        r_ser_25 += r_v_25
+        r_ser_t += resistance_at_temp(r_v_25, temp_c, float(vrec.get("tc1_per_c", 0.0022)), float(vrec.get("tc2_per_c2", -3.0e-7)), float(vrec.get("tnom_c", 25.0)))
 
+    g_mult = float(arch.get("double_gate_rg_mult", 1.0)) if double_gate else float(arch.get("single_gate_rg_mult", 2.5))
     for d in geom.get("devices") or []:
         dk = "pmos" if str(d.get("kind", "nmos")).lower().startswith("p") else "nmos"
         dl = dev_loc.get(dk, {})
         w_u = max(0.1, float(d.get("w_um", 10.0)))
-        wf_u = max(0.2, float(d.get("wf_um", 1.5)))
+        wf_u = max(0.08, float(d.get("wf_um", 1.5)))
         term = str(d.get("terminal", "D")).upper()
+        tc1_d = float(dl.get("tc1_per_c", 0.0018))
+        tc2_d = float(dl.get("tc2_per_c2", -3.5e-7))
         if term == "G":
             c_cpl += (float(dl.get("c_gd_ff_um", 0.14)) + float(dl.get("c_gs_ff_um", 0.16))) * w_u
             c_gnd += float(dl.get("c_gb_ff_um", 0.02)) * w_u
-            r_ser += float(dl.get("k_rg_ohm_um", 400.0)) * (wf_u / w_u) * 0.25
+            r_d_25 = float(dl.get("k_rg_ohm_um", 400.0)) * (wf_u / w_u) * 0.25 * g_mult
         elif term == "D":
             c_cpl += (float(dl.get("c_gd_ff_um", 0.14)) + float(dl.get("c_ds_ff_um", 0.08))) * w_u
             c_gnd += float(dl.get("c_db_ff_um", 0.12)) * w_u
-            r_ser += float(dl.get("k_rd_ohm_um", 48.0)) / w_u
-        elif term == "S":
+            r_d_25 = float(dl.get("k_rd_ohm_um", 48.0)) / w_u
+        else:
             c_cpl += (float(dl.get("c_gs_ff_um", 0.16)) + float(dl.get("c_ds_ff_um", 0.08))) * w_u
             c_gnd += float(dl.get("c_sb_ff_um", 0.12)) * w_u
-            r_ser += float(dl.get("k_rs_ohm_um", 48.0)) / w_u
+            r_d_25 = float(dl.get("k_rs_ohm_um", 48.0)) / w_u
+        r_ser_25 += r_d_25
+        r_ser_t += resistance_at_temp(r_d_25, temp_c, tc1_d, tc2_d, 25.0)
 
+    r_delta_pct = round(((r_ser_t - r_ser_25) / r_ser_25) * 100.0, 2) if r_ser_25 > 1e-6 else 0.0
     return {
         "c_gnd_ff": round(c_gnd, 2),
         "c_cpl_ff": round(c_cpl, 2),
         "c_tot_ff": round(c_gnd + c_cpl, 2),
-        "r_eff_ohm": round(r_ser, 3),
+        "r_eff_25c_ohm": round(r_ser_25, 3),
+        "r_eff_ohm": round(r_ser_t, 3),
+        "temp_c": round(float(temp_c), 1),
+        "temp_r_delta_pct": r_delta_pct,
+        "l_wire_ph": round(l_wire_ph, 2),
     }
 
 
-def parse_arbitrary_spice_netlist(netlist_text: str) -> Dict[str, Any]:
-    """Parse ANY SPICE or Spectre subcircuit netlist into devices & per-net connectivity."""
+def _eval_param_expr(expr: str, params: Dict[str, float]) -> Optional[float]:
+    """Evaluate SPICE/Spectre SI literal or simple arithmetic parameter expression safely."""
+    if expr is None:
+        return None
+    s = str(expr).strip().strip("()\"'")
+    if not s:
+        return None
+    if s in params:
+        return float(params[s])
+    direct = parse_spice_value(s)
+    if direct is not None:
+        return float(direct)
+
+    def _repl(m: re.Match) -> str:
+        tok = m.group(0)
+        if tok in params:
+            return repr(float(params[tok]))
+        sv = parse_spice_value(tok)
+        return repr(float(sv)) if sv is not None else tok
+
+    cleaned = re.sub(r"\b[A-Za-z_]\w*\b|(?:\d+\.?\d*|\.\d+)[fpnumkKMGT][A-Za-z]*", _repl, s)
+    if re.match(r"^[\d\s.\+\-\*\/\(\)eE]+$", cleaned):
+        try:
+            return float(eval(cleaned, {"__builtins__": {}}, {}))
+        except Exception:
+            return None
+    return None
+
+
+def _match_diff_pairs(nets: List[str]) -> List[Tuple[str, str]]:
+    """Detect differential net pairs (*_p/*_n, *P/*N, *_pos/*_neg, *_plus/*_minus)."""
+    net_set = set(nets)
+    used: set = set()
+    pairs: List[Tuple[str, str]] = []
+    patterns = (
+        (re.compile(r"^(.+)_p$", re.I), "_n"),
+        (re.compile(r"^(.+)_pos$", re.I), "_neg"),
+        (re.compile(r"^(.+)_plus$", re.I), "_minus"),
+        (re.compile(r"^(.+[A-Za-z0-9])P$"), "N"),
+        (re.compile(r"^(.+[a-z0-9])p$"), "n"),
+    )
+    for n in sorted(nets):
+        if n in used:
+            continue
+        for pat, neg in patterns:
+            m = pat.match(n)
+            if not m:
+                continue
+            stem = m.group(1)
+            for cand in (stem + neg, stem + neg.upper(), stem + neg.lower()):
+                if cand in net_set and cand != n and cand not in used:
+                    pairs.append((n, cand))
+                    used.add(n)
+                    used.add(cand)
+                    break
+            if n in used:
+                break
+    return pairs
+
+
+def parse_arbitrary_spice_netlist(
+    netlist_text: str,
+    db: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    V2.1 Universal SPICE & Spectre Subcircuit Parser:
+      - Joins both SPICE '+' and Spectre '\\' continuations
+      - Resolves `parameters` / `.param` expressions
+      - Recognizes M*/XM* MOSFETs (both Planar w= and FinFET nfin=/nf=/m=/mr=), R*/XR* resistors,
+        C*/XC* capacitors, and L* inductors
+      - Classifies roles (RF_CORE, NATIVE_BIAS_OR_LONGL, MOS_CAP, PASSIVE_RES, PASSIVE_CAP)
+        and auto-detects differential net pairs
+    """
+    arch = (db or {}).get("device_arch") or _default_device_arch(int(((db or {}).get("meta") or {}).get("node_nm", 180)))
+    w_per_fin_nm = float(arch.get("w_per_fin_nm") or 38.5)
+    short_l_max_nm = float(arch.get("short_l_max_nm") or 400.0)
+
     subckt_name = "USER_CKT"
     ports: List[str] = []
     devices: List[Dict[str, Any]] = []
-    gnd_set = {"0", "VSS", "AVSS", "GND", "SUB"}
-    supply_set = gnd_set | {"VDD", "AVDD", "VDD_IO", "VDDA"}
+    params: Dict[str, float] = {}
+    raw_param_exprs: List[Tuple[str, str]] = []
+    gnd_set = {"0", "VSS", "AVSS", "DVSS", "GND", "GND!", "SUB", "SUB!"}
+    vdd_set = {"VDD", "AVDD", "HAVDD", "LAVDD", "DVDD", "VDD_IO", "VDDA", "VCC"}
+    supply_set = gnd_set | vdd_set
+    ctrl_pat = re.compile(r"^(?:vb[np]\w*|vbias\w*|vref\w*|vcm\w*|iref\w*|vtail\w*|vcas\w*|ctrl\w*|en\w*|sw\w*)$", re.I)
 
+    # Pass 0: Join both Spectre backslash continuations and SPICE '+' continuations
     joined: List[str] = []
-    for raw in (netlist_text or "").splitlines():
-        s = raw.strip()
-        if not s or s.startswith(("*", "//", ";")):
+    bs_buf = ""
+    for raw in (netlist_text or "").replace("\r\n", "\n").splitlines():
+        code_no_c = raw.split("//", 1)[0].rstrip()
+        s_strip = code_no_c.strip()
+        if not s_strip or s_strip.startswith(("*", ";")):
+            if bs_buf:
+                joined.append(bs_buf.strip())
+                bs_buf = ""
             continue
-        if s.startswith("+") and joined:
-            joined[-1] = joined[-1] + " " + s[1:].strip()
+        if s_strip.endswith("\\"):
+            bs_buf += s_strip[:-1] + " "
+            continue
+        if bs_buf:
+            s_strip = (bs_buf + " " + s_strip).strip()
+            bs_buf = ""
+        if s_strip.startswith("+") and joined:
+            joined[-1] = joined[-1] + " " + s_strip[1:].strip()
         else:
-            joined.append(s)
+            joined.append(s_strip)
+    if bs_buf:
+        joined.append(bs_buf.strip())
+
+    # Pass 1: Collect parameters / .param
+    for s in joined:
+        low = s.lower()
+        if low.startswith(("parameters ", ".param ")):
+            body = s.split(None, 1)[1] if len(s.split(None, 1)) > 1 else ""
+            for k, v in re.findall(r"\b([A-Za-z_]\w*)\s*=\s*([^\s]+)", body):
+                raw_param_exprs.append((k, v))
+    for _ in range(3):
+        for k, ex in raw_param_exprs:
+            val = _eval_param_expr(ex, params)
+            if val is not None:
+                params[k] = val
+
+    # Pass 2: Parse devices
+    mos_models_hint = re.compile(r"(?:nch|pch|nmos|pmos|nfet|pfet|lvt|svt|hvt|ulvt|n08|p08|n18|p18|n25|p25|mos)", re.I)
+    thick_ox_hint = re.compile(r"(?:n18|p18|n25|p25|n33|p33|io|hv|thick)", re.I)
+    res_models_hint = re.compile(r"(?:resistor|rhrpo|rppo|rpoly|rndiff|rpdiff|rm\d|r_)", re.I)
+    cap_models_hint = re.compile(r"(?:capacitor|mom|mim|cmim|cmom|c_)", re.I)
 
     for s in joined:
         low = s.lower()
-        if low.startswith(".subckt ") or low.startswith("subckt "):
+        if low.startswith((".subckt ", "subckt ")):
             toks = s.replace("(", " ").replace(")", " ").split()
             if len(toks) >= 2:
                 subckt_name = toks[1]
                 ports = toks[2:]
             continue
-        if low.startswith((".ends", "ends", ".end", ".param", "parameters", ".model")):
+        if low.startswith((".ends", "ends", ".end", ".param", "parameters", ".model", "simulator", "global", "include")):
             continue
-        # Normalize Spectre parenthesized pins: M1 (d g s b) nch w=24u l=180n
-        s_norm = s.replace("(", " ").replace(")", " ")
-        toks = s_norm.split()
-        if len(toks) < 4:
-            continue
-        name = toks[0]
+
+        # Support Spectre parenthesized syntax: inst (n1 n2 ...) master k=v ...
+        m_par = re.match(r"^(\S+)\s*\(([^)]*)\)\s*(\S+)(.*)$", s)
+        if m_par:
+            name = m_par.group(1)
+            nodes = m_par.group(2).split()
+            master = m_par.group(3)
+            rest = m_par.group(4).strip()
+        else:
+            toks = s.split()
+            if len(toks) < 4:
+                continue
+            name = toks[0]
+            kv_idx = next((i for i in range(1, len(toks)) if "=" in toks[i]), len(toks))
+            if kv_idx < 3:
+                continue
+            master = toks[kv_idx - 1]
+            nodes = toks[1 : kv_idx - 1]
+            rest = " ".join(toks[kv_idx:])
+
         nu = name.upper()
-        if nu.startswith("M") and len(toks) >= 6:
-            d, g, sr, b, model = toks[1], toks[2], toks[3], toks[4], toks[5]
-            kv = {k.lower(): v for k, v in re.findall(r"([A-Za-z_]+)\s*=\s*([^\s]+)", " ".join(toks[6:]))}
-            w_raw = parse_spice_value(kv.get("w", kv.get("wtot", "10u")))
-            nf = float(kv.get("nf", "1")) if kv.get("nf", "1").replace(".", "", 1).isdigit() else 1.0
-            mult = float(kv.get("m", "1")) if kv.get("m", "1").replace(".", "", 1).isdigit() else 1.0
-            w_um = (w_raw * 1e6 if w_raw else 10.0) * mult
-            if w_um <= 4.0 and nf > 1.0 and "wtot" not in kv:
-                w_um *= nf
-            is_pmos = any(t in model.lower() for t in ("pch", "pmos", "pfet", "p_")) or nu.startswith("MP")
+        ml = master.lower()
+        kv = {k.lower(): v for k, v in re.findall(r"\b([A-Za-z_]\w*)\s*=\s*([^\s]+)", rest)}
+
+        is_mos = (len(nodes) >= 4) and (
+            nu.startswith(("M", "XM")) or bool(mos_models_hint.search(ml))
+        )
+        is_res = (not is_mos) and (len(nodes) >= 2) and (
+            nu.startswith(("R", "XR")) or bool(res_models_hint.search(ml))
+        )
+        is_cap = (not is_mos and not is_res) and (len(nodes) >= 2) and (
+            nu.startswith(("C", "XC")) or bool(cap_models_hint.search(ml))
+        )
+        is_ind = (not is_mos and not is_res and not is_cap) and (len(nodes) >= 2) and (
+            nu.startswith("L") or ml == "inductor"
+        )
+
+        if is_mos:
+            d, g, sr, b = nodes[0], nodes[1], nodes[2], nodes[3]
+            l_val = _eval_param_expr(kv.get("l", ""), params)
+            l_nm = round(l_val * 1e9, 2) if (l_val and l_val > 0) else float(((db or {}).get("meta") or {}).get("node_nm", 180))
+            nf = max(1.0, float(_eval_param_expr(kv.get("nf", "1"), params) or 1.0))
+            mult = max(1.0, float(_eval_param_expr(kv.get("m", "1"), params) or 1.0))
+            mr = max(1.0, float(_eval_param_expr(kv.get("mr", "1"), params) or 1.0))
+            n_fingers = nf * mult * mr
+            nfin_val = _eval_param_expr(kv.get("nfin", ""), params)
+
+            if nfin_val is not None and nfin_val > 0:
+                # Native FinFET geometry calculation (never falls back to 10u!)
+                nfin_i = max(1, int(round(nfin_val)))
+                wf_um = (nfin_i * w_per_fin_nm) * 1e-3
+                w_um = n_fingers * wf_um
+                dev_arch_tag = "finfet"
+            else:
+                w_raw = _eval_param_expr(kv.get("w", kv.get("wtot", "")), params)
+                if w_raw is not None and w_raw > 0:
+                    w_base = w_raw * 1e6
+                    if "wtot" in kv:
+                        w_um = w_base * mult * mr
+                    elif w_base <= 4.0 and nf > 1.0:
+                        w_um = w_base * nf * mult * mr
+                    else:
+                        w_um = w_base * mult * mr
+                else:
+                    w_um = 10.0 * mult * mr
+                wf_um = max(w_um / max(n_fingers, 1.0), 0.10)
+                nfin_i = 0
+                dev_arch_tag = "planar"
+
+            is_pmos = bool(re.match(r"^(?:p|pch|pmos|pfet|plvt|psvt|phvt|pulvt|mp|xmp)", ml)) or nu.startswith(("MP", "XMP"))
             devices.append({
-                "type": "mos", "kind": "pmos" if is_pmos else "nmos", "name": name,
+                "type": "mos", "kind": "pmos" if is_pmos else "nmos",
+                "name": name, "master": master, "raw_rest": rest, "kv": kv,
                 "d": d, "g": g, "s": sr, "b": b,
-                "w_um": round(max(w_um, 0.2), 3), "nf": max(nf, 1.0),
-                "wf_um": round(max(w_um / max(nf * mult, 1.0), 0.2), 3),
+                "l_nm": l_nm, "nfin": nfin_i, "nf": round(nf, 2), "m": round(mult * mr, 2),
+                "n_fingers": round(n_fingers, 2),
+                "w_um": round(max(w_um, 0.15), 3),
+                "wf_um": round(max(wf_um, 0.06), 4),
+                "arch": dev_arch_tag,
+                "is_thick_ox": bool(thick_ox_hint.search(ml)),
             })
-        elif nu.startswith("R"):
-            devices.append({"type": "res", "name": name, "n1": toks[1], "n2": toks[2], "val": toks[3]})
-        elif nu.startswith("C"):
-            devices.append({"type": "cap", "name": name, "n1": toks[1], "n2": toks[2], "val": toks[3]})
+        elif is_res:
+            wr = (_eval_param_expr(kv.get("wr", kv.get("w", "")), params) or 0.5e-6) * 1e6
+            lr = (_eval_param_expr(kv.get("lr", kv.get("l", "")), params) or 1.0e-6) * 1e6
+            mr_r = max(1.0, float(_eval_param_expr(kv.get("mr", kv.get("m", "1")), params) or 1.0))
+            area_um2 = round(max(0.25, wr * lr * mr_r), 3)
+            devices.append({
+                "type": "res", "name": name, "master": master, "raw_rest": rest, "kv": kv,
+                "n1": nodes[0], "n2": nodes[1], "n_sub": nodes[2] if len(nodes) >= 3 else "VSS",
+                "val": kv.get("r", master), "mr": mr_r, "area_um2": area_um2,
+                "is_pdk_res": bool(re.search(r"rhrpo|rppo|rpoly", ml)),
+            })
+        elif is_cap:
+            lr_c = (_eval_param_expr(kv.get("lr", kv.get("l", "")), params) or 2.0e-6) * 1e6
+            wr_c = (_eval_param_expr(kv.get("wr", kv.get("w", "")), params) or 2.0e-6) * 1e6
+            area_c = round(max(1.0, lr_c * wr_c), 3)
+            devices.append({
+                "type": "cap", "name": name, "master": master, "raw_rest": rest, "kv": kv,
+                "n1": nodes[0], "n2": nodes[1], "n_sub": nodes[2] if len(nodes) >= 3 else "VSS",
+                "val": kv.get("c", master), "area_um2": area_c,
+            })
+        elif is_ind:
+            devices.append({
+                "type": "ind", "name": name, "master": master, "raw_rest": rest, "kv": kv,
+                "n1": nodes[0], "n2": nodes[1], "val": kv.get("l", master),
+            })
+
+    # Pass 3: Role classification (RF_CORE vs NATIVE_BIAS_OR_LONGL vs MOS_CAP)
+    diode_gate_nets = {d["g"] for d in devices if d["type"] == "mos" and d["d"] == d["g"] and d["g"].upper() not in supply_set}
+    for d in devices:
+        if d["type"] != "mos":
+            continue
+        if d["d"] == d["s"]:
+            d["role"] = "MOS_CAP"
+        elif d["is_thick_ox"] or d["l_nm"] > short_l_max_nm:
+            d["role"] = "NATIVE_BIAS_OR_LONGL"
+        elif d["d"] == d["g"] or (d["g"] in diode_gate_nets and d["s"].upper() in supply_set):
+            d["role"] = "NATIVE_BIAS_OR_LONGL"
+        elif ctrl_pat.match(d["g"]) and d["s"].upper() in supply_set and d["l_nm"] > 0.8 * short_l_max_nm:
+            d["role"] = "NATIVE_BIAS_OR_LONGL"
+        else:
+            d["role"] = "RF_CORE"
 
     net_fanout: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for d in devices:
@@ -1840,14 +2349,28 @@ def parse_arbitrary_spice_netlist(netlist_text: str) -> Dict[str, Any]:
             for tk in ("d", "g", "s"):
                 nn = d[tk]
                 if nn.upper() not in supply_set:
-                    net_fanout[nn].append({"dev": d["name"], "kind": d["kind"], "term": tk.upper(), "w_um": d["w_um"], "wf_um": d["wf_um"]})
+                    net_fanout[nn].append({
+                        "dev": d["name"], "kind": d["kind"], "term": tk.upper(),
+                        "w_um": d["w_um"], "wf_um": d["wf_um"], "role": d["role"],
+                    })
         else:
             for tk in ("n1", "n2"):
                 nn = d[tk]
                 if nn.upper() not in supply_set:
-                    net_fanout[nn].append({"dev": d["name"], "kind": d["type"], "term": tk.upper(), "w_um": 0.0, "wf_um": 1.0})
+                    net_fanout[nn].append({
+                        "dev": d["name"], "kind": d["type"], "term": tk.upper(),
+                        "w_um": 0.0, "wf_um": 1.0, "area_um2": d.get("area_um2", 4.0),
+                    })
 
-    return {"subckt": subckt_name, "ports": ports, "devices": devices, "net_fanout": dict(net_fanout)}
+    diff_pairs = _match_diff_pairs(list(net_fanout.keys()))
+    return {
+        "subckt": subckt_name,
+        "ports": ports,
+        "params": params,
+        "devices": devices,
+        "net_fanout": dict(net_fanout),
+        "diff_pairs": diff_pairs,
+    }
 
 
 def predict_circuit_from_unified_db(
@@ -1856,33 +2379,54 @@ def predict_circuit_from_unified_db(
     spice_netlist: str = "",
     layout_geometries: Optional[List[Dict[str, Any]]] = None,
     floorplan_state: Optional[Dict[str, Any]] = None,
+    corner: Optional[str] = None,
+    temp_c: float = 25.0,
+    double_gate: bool = True,
+    apply_cpe_dedup: bool = True,
+    include_inductance: bool = True,
 ) -> Dict[str, Any]:
     """
-    Stage D: Decoupled 3-Mode Predictor (Φ_PDK ⊗ G_Layout).
-      - Mode 1 (SCHEMATIC_ONLY): Arbitrary SPICE/Spectre netlist -> deterministic Device-Local
-        Lower Bound + explicit [Compact Auto-Layout .. Loose Manual Routing] envelope.
-      - Mode 2 (FLOORPLAN_PREROUTE): Canvas module bboxes + HPWL pre-route x Unified DB.
-      - Mode 3 (LAYOUT_GEOMETRY_FAST_CALC): Explicit per-net layout geometry x Unified DB.
+    Stage D (V2.1): Decoupled 3-Mode Predictor (Φ_PDK(Corner, Temp) ⊗ G_Layout).
+      - Automatically derives or recalls any of 5 orthogonal BEOL corners (TYPICAL/CMAX/CMIN/RCMAX/RCMIN)
+      - Evaluates physical TCR temperature scaling (tc1/tc2/tnom=25) at target `temp_c`
+      - Mode 1 (SCHEMATIC_ONLY): Universal Planar + FinFET SPICE/Spectre parser -> directly runnable
+        CPE-deduplicated wrapped subcircuit with true cross-terminal Cgd/Cgs/Cds, differential pair C_diff,
+        source return Rs, area-coupled wire span, and parametric corner/temperature controls!
+      - Mode 2 (FLOORPLAN_PREROUTE): Canvas module bboxes + HPWL pre-route x Unified DB(Corner, Temp).
+      - Mode 3 (LAYOUT_GEOMETRY_FAST_CALC): Explicit per-net layout geometry x Unified DB(Corner, Temp).
     """
+    active_db = derive_db_at_corner(db, corner) if corner else db
+    c_norm = normalize_beol_corner((active_db.get("meta") or {}).get("corner", "TYPICAL"))
     m_up = str(mode or "SCHEMATIC_ONLY").upper()
-    beol = db.get("beol_layers") or {}
-    vias = db.get("vias") or {}
-    dev_loc = db.get("device_local") or {}
+    beol = active_db.get("beol_layers") or {}
+    vias = active_db.get("vias") or {}
+    dev_loc = active_db.get("device_local") or {}
+    arch = active_db.get("device_arch") or _default_device_arch(int((active_db.get("meta") or {}).get("node_nm", 180)))
     mid_layer = "M2" if "M2" in beol else next(iter(beol.keys()), "M1")
-    mid_m = beol.get(mid_layer, {"r_sq_ohm": 0.08, "w_min_um": 0.28, "s_min_um": 0.28, "c_area_ff_um2": 0.025, "c_fringe_ff_um": 0.048, "c_lat_a_ff_um": 0.095, "c_lat_alpha": 0.85, "c_lat_b_ff_um": 0.007})
-    v1_r = float((vias.get("VIA1") or {"r_via_ohm": 4.5})["r_via_ohm"])
+    mid_m = beol.get(mid_layer, {
+        "r_sq_ohm": 0.08, "w_min_um": 0.28, "s_min_um": 0.28,
+        "c_area_ff_um2": 0.025, "c_fringe_ff_um": 0.048,
+        "c_lat_a_ff_um": 0.095, "c_lat_alpha": 0.85, "c_lat_b_ff_um": 0.007,
+        "l_ph_um": 0.35, "tc1_per_c": 0.0032, "tc2_per_c2": -3.5e-7, "tnom_c": 25.0,
+    })
+    v1_rec = vias.get("VIA1") or next(iter(vias.values()), {"r_via_ohm": 4.5, "tc1_per_c": 0.0022, "tc2_per_c2": -3.0e-7})
+    v1_r_25 = float(v1_rec["r_via_ohm"])
+    v1_r_t = resistance_at_temp(v1_r_25, temp_c, float(v1_rec.get("tc1_per_c", 0.0022)), float(v1_rec.get("tc2_per_c2", -3.0e-7)))
 
     if m_up == "LAYOUT_GEOMETRY_FAST_CALC":
         rows = []
         for g in (layout_geometries or []):
-            ev = _eval_layout_net_geometry(db, g)
+            ev = _eval_layout_net_geometry(active_db, g, temp_c=temp_c, double_gate=double_gate)
             rows.append({"net": str(g.get("net", "NET")), **ev})
         return {
             "ok": True,
             "mode": "LAYOUT_GEOMETRY_FAST_CALC",
-            "db_sha256": (db.get("meta") or {}).get("frozen_sha256", ""),
+            "corner": c_norm,
+            "temp_c": round(float(temp_c), 1),
+            "double_gate": bool(double_gate),
+            "db_sha256": (active_db.get("meta") or {}).get("frozen_sha256", ""),
             "nets": rows,
-            "summary": f"模式 3（实际版图几何 × 统一工艺库）：已完成 {len(rows)} 个网络的毫秒级物理复算。",
+            "summary": f"模式 3（实际版图几何 × 统一工艺库 · {c_norm} @ {temp_c:.0f}°C）：已完成 {len(rows)} 个网络的毫秒级物理复算。",
         }
 
     if m_up == "FLOORPLAN_PREROUTE":
@@ -1906,11 +2450,11 @@ def predict_circuit_from_unified_db(
                 hpwl = 24.0
             w_draw = max(float(mid_m.get("w_min_um", 0.28)) * 2.0, 0.6)
             s_draw = max(float(mid_m.get("s_min_um", 0.28)) * 2.0, 0.5)
-            ev = _eval_layout_net_geometry(db, {
+            ev = _eval_layout_net_geometry(active_db, {
                 "segments": [{"layer": mid_layer, "len_um": hpwl, "width_um": w_draw}],
                 "parallel_couplings": [{"layer": mid_layer, "len_um": hpwl * 0.45, "spacing_um": s_draw}],
                 "vias": [{"via_layer": "VIA1", "count": 2, "parallel_vias": 2}],
-            })
+            }, temp_c=temp_c, double_gate=double_gate)
             rows.append({
                 "net": nname, "hpwl_um": round(hpwl, 1), "route_layer": mid_layer,
                 **ev,
@@ -1918,166 +2462,364 @@ def predict_circuit_from_unified_db(
         return {
             "ok": True,
             "mode": "FLOORPLAN_PREROUTE",
-            "db_sha256": (db.get("meta") or {}).get("frozen_sha256", ""),
+            "corner": c_norm,
+            "temp_c": round(float(temp_c), 1),
+            "double_gate": bool(double_gate),
+            "db_sha256": (active_db.get("meta") or {}).get("frozen_sha256", ""),
             "nets": rows,
-            "summary": f"模式 2（画布 Floorplan HPWL 预布线 × 统一工艺库）：基于当前 {len(mods)} 个模块坐标估算 {len(rows)} 条关键网络寄生。",
+            "summary": f"模式 2（画布 Floorplan HPWL 预布线 · {c_norm} @ {temp_c:.0f}°C）：基于 {len(mods)} 个模块坐标估算 {len(rows)} 条关键网络寄生。",
         }
 
-    # Mode 1: SCHEMATIC_ONLY (Arbitrary SPICE/Spectre netlist -> Lower Bound + Routing Envelope!)
-    parsed_ckt = parse_arbitrary_spice_netlist(spice_netlist)
-    net_rows: List[Dict[str, Any]] = []
-    scs_lines = [
-        "// ============================================================================",
-        f"// AnalogCoSim V2.0 — Schematic-Only Decoupled Surrogate ({parsed_ckt['subckt']})",
-        f"// Unified PDK DB: {(db.get('meta') or {}).get('pdk_id','')} ({(db.get('meta') or {}).get('route_taken','')})",
-        "// Honest Physical Envelope: route_style=0 (Device-Local + Compact), route_style=1 (Loose Manual)",
-        "// ============================================================================",
-        "parameters use_pdk_db=1 route_style=0.35",
-        "",
-    ]
+    # Mode 1: SCHEMATIC_ONLY (Universal Planar+FinFET -> Directly Runnable Wrapped Subckt!)
+    parsed_ckt = parse_arbitrary_spice_netlist(spice_netlist, db=active_db)
+    devices = parsed_ckt["devices"]
+    diff_pairs = parsed_ckt["diff_pairs"]
+    ports_str = " ".join(parsed_ckt["ports"]) if parsed_ckt["ports"] else "IN OUT VDD VSS"
+    default_gnd = next((p for p in parsed_ckt["ports"] if p.upper() in ("AVSS", "VSS", "GND", "0")), "VSS")
 
     w_min = float(mid_m.get("w_min_um", 0.28))
     s_min = float(mid_m.get("s_min_um", 0.28))
+    r_sq_25 = float(mid_m["r_sq_ohm"])
+    r_sq_t = resistance_at_temp(r_sq_25, temp_c, float(mid_m.get("tc1_per_c", 0.0032)), float(mid_m.get("tc2_per_c2", -3.5e-7)))
+    tc1_m = float(mid_m.get("tc1_per_c", 0.0032))
+    tc2_m = float(mid_m.get("tc2_per_c2", -3.5e-7))
+    l_ph_um = float(mid_m.get("l_ph_um", 0.35))
     c_per_um_compact = float(mid_m["c_area_ff_um2"]) * (w_min * 1.5) + 2.0 * float(mid_m["c_fringe_ff_um"]) + 0.25 * (float(mid_m["c_lat_a_ff_um"]) / ((s_min * 2.5) ** float(mid_m.get("c_lat_alpha", 0.85))))
     c_per_um_loose = float(mid_m["c_area_ff_um2"]) * (w_min * 2.0) + 2.0 * float(mid_m["c_fringe_ff_um"]) + 0.65 * (float(mid_m["c_lat_a_ff_um"]) / ((s_min * 1.2) ** float(mid_m.get("c_lat_alpha", 0.85))))
 
+    g_mult = float(arch.get("double_gate_rg_mult", 1.0)) if double_gate else float(arch.get("single_gate_rg_mult", 2.5))
+    cpe_flags = str(arch.get("cpe_disable_flags") or "").strip() if apply_cpe_dedup else ""
+    res_cpe_flag = str(arch.get("res_cpe_flag") or "").strip() if apply_cpe_dedup else ""
+    node_nm = float((active_db.get("meta") or {}).get("node_nm", 180))
+    node_scale = max(node_nm / 180.0, 0.22)
+
+    # Estimate overall cell footprint length from actual total transistor width + passive area!
+    tot_w_um = sum(d["w_um"] for d in devices if d["type"] == "mos")
+    tot_pass_area = sum(d.get("area_um2", 0.0) for d in devices if d["type"] in ("res", "cap"))
+    est_active_area = max(12.0, tot_w_um * (0.45 + 1.8 * node_scale) + tot_pass_area * 1.6)
+    cell_side_um = math.sqrt(est_active_area)
+
+    net_rows: List[Dict[str, Any]] = []
+    net_wire_params: Dict[str, Tuple[float, float, float, float, float]] = {}  # net -> (c_lo, c_hi, r_lo_25, r_hi_25, l_nom_um)
     for net_name, pins in sorted(parsed_ckt["net_fanout"].items()):
         c_dev_loc = 0.0
-        r_dev_loc = 0.0
-        mos_cnt = 0
+        r_dev_25 = 0.0
+        r_dev_t = 0.0
+        w_on_net = 0.0
         for p in pins:
             if p["kind"] in ("nmos", "pmos"):
-                mos_cnt += 1
                 dl = dev_loc.get(p["kind"], {})
                 w_u = p["w_um"]
                 wf_u = p["wf_um"]
+                w_on_net += w_u
+                tc1_d = float(dl.get("tc1_per_c", 0.0018))
+                tc2_d = float(dl.get("tc2_per_c2", -3.5e-7))
                 if p["term"] == "G":
                     c_dev_loc += (float(dl.get("c_gd_ff_um", 0.14)) + float(dl.get("c_gs_ff_um", 0.16)) + float(dl.get("c_gb_ff_um", 0.02))) * w_u
-                    r_dev_loc = max(r_dev_loc, float(dl.get("k_rg_ohm_um", 400.0)) * (wf_u / max(w_u, 0.2)) * 0.25)
+                    r25 = float(dl.get("k_rg_ohm_um", 400.0)) * (wf_u / max(w_u, 0.15)) * 0.25 * g_mult
                 elif p["term"] == "D":
                     c_dev_loc += (float(dl.get("c_gd_ff_um", 0.14)) + float(dl.get("c_ds_ff_um", 0.08)) + float(dl.get("c_db_ff_um", 0.12))) * w_u
-                    r_dev_loc = max(r_dev_loc, float(dl.get("k_rd_ohm_um", 48.0)) / max(w_u, 0.2))
-                elif p["term"] == "S":
+                    r25 = float(dl.get("k_rd_ohm_um", 48.0)) / max(w_u, 0.15)
+                else:
                     c_dev_loc += (float(dl.get("c_gs_ff_um", 0.16)) + float(dl.get("c_ds_ff_um", 0.08)) + float(dl.get("c_sb_ff_um", 0.12))) * w_u
-                    r_dev_loc = max(r_dev_loc, float(dl.get("k_rs_ohm_um", 48.0)) / max(w_u, 0.2))
+                    r25 = float(dl.get("k_rs_ohm_um", 48.0)) / max(w_u, 0.15)
+                r_dev_25 = max(r_dev_25, r25)
+                r_dev_t = max(r_dev_t, resistance_at_temp(r25, temp_c, tc1_d, tc2_d))
             elif p["kind"] == "res":
-                c_dev_loc += float((dev_loc.get("resistor") or {}).get("c_sub_ff_um2", 0.2)) * 4.0
+                c_dev_loc += float((dev_loc.get("resistor") or {}).get("c_sub_ff_um2", 0.2)) * float(p.get("area_um2", 4.0))
             elif p["kind"] == "cap":
-                c_dev_loc += float((dev_loc.get("capacitor") or {}).get("c_bot_ff_um2", 0.15)) * 8.0
+                c_dev_loc += float((dev_loc.get("capacitor") or {}).get("c_bot_ff_um2", 0.15)) * float(p.get("area_um2", 8.0))
 
         fanout = max(len(pins), 1)
-        node_scale = max(float((db.get("meta") or {}).get("node_nm", 180)) / 180.0, 0.25)
-        l_compact = (8.0 + 4.5 * max(fanout - 1, 0)) * node_scale
-        l_loose = (26.0 + 18.0 * max(fanout - 1, 0)) * node_scale
+        # Area- & width-coupled wire span estimator (replaces naive fanout-only linear scaling!)
+        w_term = 0.35 * math.sqrt(max(w_on_net, 1.0)) + 0.22 * cell_side_um
+        l_compact = round(max(2.5, (3.2 + 2.8 * max(fanout - 1, 0)) * node_scale + 0.45 * w_term), 1)
+        l_loose = round(max(l_compact * 2.2, (12.0 + 10.0 * max(fanout - 1, 0)) * node_scale + 1.35 * w_term), 1)
+        l_nom = round(l_compact + 0.35 * (l_loose - l_compact), 1)
 
-        c_low = round(c_dev_loc + c_per_um_compact * l_compact, 2)
-        c_high = round(c_dev_loc + c_per_um_loose * l_loose, 2)
-        r_low = round(r_dev_loc + float(mid_m["r_sq_ohm"]) * (l_compact / max(w_min * 1.5, 0.1)) + v1_r * 0.5, 2)
-        r_high = round(r_dev_loc + float(mid_m["r_sq_ohm"]) * (l_loose / max(w_min, 0.1)) + v1_r * 2.5, 2)
+        c_wire_lo = round(c_per_um_compact * l_compact, 2)
+        c_wire_hi = round(c_per_um_loose * l_loose, 2)
+        r_wire_lo_25 = round(r_sq_25 * (l_compact / max(w_min * 1.5, 0.08)) + v1_r_25 * 0.5, 2)
+        r_wire_hi_25 = round(r_sq_25 * (l_loose / max(w_min, 0.08)) + v1_r_25 * 2.5, 2)
+        r_wire_lo_t = round(r_sq_t * (l_compact / max(w_min * 1.5, 0.08)) + v1_r_t * 0.5, 2)
+        r_wire_hi_t = round(r_sq_t * (l_loose / max(w_min, 0.08)) + v1_r_t * 2.5, 2)
 
+        c_low = round(c_dev_loc + c_wire_lo, 2)
+        c_high = round(c_dev_loc + c_wire_hi, 2)
+        r_low_t = round(r_dev_t + r_wire_lo_t, 2)
+        r_high_t = round(r_dev_t + r_wire_hi_t, 2)
+        r_low_25 = round(r_dev_25 + r_wire_lo_25, 2)
+        r_high_25 = round(r_dev_25 + r_wire_hi_25, 2)
+
+        net_wire_params[net_name] = (c_wire_lo, c_wire_hi, r_wire_lo_25, r_wire_hi_25, l_nom)
         net_rows.append({
             "net": net_name,
             "fanout": fanout,
             "c_device_local_ff": round(c_dev_loc, 2),
             "c_envelope_ff": [c_low, c_high],
-            "r_envelope_ohm": [r_low, r_high],
-            "l_span_envelope_um": [round(l_compact, 1), round(l_loose, 1)],
+            "r_envelope_25c_ohm": [r_low_25, r_high_25],
+            "r_envelope_ohm": [r_low_t, r_high_t],
+            "l_span_envelope_um": [l_compact, l_loose],
+            "l_wire_ph": round(l_ph_um * l_nom, 2) if (include_inductance and l_nom >= 25.0) else 0.0,
         })
-        safe_n = re.sub(r"[^A-Za-z0-9_]", "_", net_name)
-        scs_lines.append(f"// Net {net_name}: local_min={c_dev_loc:.2f}fF | envelope=[{c_low:.2f}..{c_high:.2f}]fF, R=[{r_low:.2f}..{r_high:.2f}]Ohm")
-        scs_lines.append(f"R_DB_{safe_n} ({net_name} {net_name}_int) resistor r=max(1m, use_pdk_db*({r_low}+route_style*{round(r_high-r_low,2)}))")
-        scs_lines.append(f"C_DB_{safe_n} ({net_name}_int VSS) capacitor c=use_pdk_db*({c_low}+route_style*{round(c_high-c_low,2)})f")
-        scs_lines.append("")
 
+    # Emit a DIRECTLY RUNNABLE wrapped Spectre subcircuit (true cross-terminal Cgd/Cgs/Cds,
+    # zero dangling net_int, exact tc1/tc2/tnom=25, auto CPE deduplication, and 5-corner params!)
+    cf_now = BEOL_CORNER_MATRIX[c_norm]
+    role_counts = {"RF_CORE": 0, "NATIVE_BIAS_OR_LONGL": 0, "MOS_CAP": 0, "PASSIVE_RES": 0, "PASSIVE_CAP": 0}
+    scs_lines = [
+        "// ============================================================================",
+        f"// AnalogCoSim V2.1 — Runnable Layout- & Temperature-Aware Wrapper ({parsed_ckt['subckt']}_PEX_AWARE)",
+        f"// Unified PDK DB: {(active_db.get('meta') or {}).get('pdk_id','')} | Corner={c_norm} ({(active_db.get('meta') or {}).get('corner_derivation','NATIVE')}) | Eval T={temp_c:.0f}C",
+        f"// Arch={arch.get('arch','planar').upper()} | GateMode={'DOUBLE_GATE' if double_gate else 'SINGLE_GATE'} | CPE_Dedup={'ON' if apply_cpe_dedup else 'OFF'}",
+        "// 5-Corner Parametric Reference (relative to current DB corner):",
+        "//   TYPICAL: pex_r_scale=1.00 pex_c_scale=1.00 | CMAX: r=0.90 c=1.20 | CMIN: r=1.12 c=0.82",
+        "//   RCMAX  : pex_r_scale=1.22 pex_c_scale=1.10 | RCMIN: r=0.82 c=0.88",
+        "// All resistors carry physical tc1/tc2/tnom=25 for native Spectre PVT temperature sweeps!",
+        "// ============================================================================",
+        "parameters use_pdk_db=1 route_style=0.35 pex_r_scale=1.00 pex_c_scale=1.00",
+        "",
+        f"subckt {parsed_ckt['subckt']}_PEX_AWARE ({ports_str})",
+    ]
+
+    for d in devices:
+        safe_d = re.sub(r"[^A-Za-z0-9_]", "_", d["name"])
+        if d["type"] == "mos":
+            role = d.get("role", "RF_CORE")
+            role_counts[role] = role_counts.get(role, 0) + 1
+            dl = dev_loc.get(d["kind"], {})
+            tc1_d = float(dl.get("tc1_per_c", 0.0018))
+            tc2_d = float(dl.get("tc2_per_c2", -3.5e-7))
+            if role == "NATIVE_BIAS_OR_LONGL":
+                scs_lines.append(f"  // [KEEP_NATIVE_CPE] {d['name']} ({d['master']} L={d['l_nm']}nm -> preserve PDK native CPE)")
+                scs_lines.append(f"  {d['name']} ({d['d']} {d['g']} {d['s']} {d['b']}) {d['master']} {d['raw_rest']}".rstrip())
+                continue
+            w_u, wf_u = d["w_um"], d["wf_um"]
+            rg = max(0.05, float(dl.get("k_rg_ohm_um", 400.0)) * (wf_u / max(w_u, 0.15)) * 0.25 * g_mult)
+            rd = max(0.05, float(dl.get("k_rd_ohm_um", 48.0)) / max(w_u, 0.15))
+            rs = max(0.05, float(dl.get("k_rs_ohm_um", 48.0)) / max(w_u, 0.15))
+            cgd = float(dl.get("c_gd_ff_um", 0.14)) * w_u
+            cgs = float(dl.get("c_gs_ff_um", 0.16)) * w_u
+            cds = float(dl.get("c_ds_ff_um", 0.08)) * w_u
+            cgb = float(dl.get("c_gb_ff_um", 0.02)) * w_u
+            cdb = float(dl.get("c_db_ff_um", 0.12)) * w_u
+            csb = float(dl.get("c_sb_ff_um", 0.12)) * w_u
+            di, gi, si = f"{safe_d}_di", f"{safe_d}_gi", f"{safe_d}_si"
+            flag_str = f" {cpe_flags}" if (cpe_flags and cpe_flags not in d["raw_rest"]) else ""
+            scs_lines.append(
+                f"  // [{role}] {d['name']} ({d['kind'].upper()} W_eq={w_u}u wf={wf_u}u L={d['l_nm']}nm"
+                + (f" nfin={d['nfin']}" if d["nfin"] else "") + ")"
+            )
+            scs_lines.append(f"  {d['name']} ({di} {gi} {si} {d['b']}) {d['master']} {d['raw_rest']}{flag_str}".rstrip())
+            scs_lines.append(f"  Rg_{safe_d} ({d['g']} {gi}) resistor r=max(1m, use_pdk_db*pex_r_scale*{rg:.3f}) tc1={tc1_d:.6f} tc2={tc2_d:.3e} tnom=25")
+            scs_lines.append(f"  Rd_{safe_d} ({di} {d['d']}) resistor r=max(1m, use_pdk_db*pex_r_scale*{rd:.3f}) tc1={tc1_d:.6f} tc2={tc2_d:.3e} tnom=25")
+            scs_lines.append(f"  Rs_{safe_d} ({si} {d['s']}) resistor r=max(1m, use_pdk_db*pex_r_scale*{rs:.3f}) tc1={tc1_d:.6f} tc2={tc2_d:.3e} tnom=25")
+            # True cross-terminal capacitances (preserves Miller amplification & high-freq zero/pole!)
+            scs_lines.append(f"  Cgd_{safe_d} ({gi} {di}) capacitor c=use_pdk_db*pex_c_scale*{cgd:.3f}f")
+            scs_lines.append(f"  Cgs_{safe_d} ({gi} {si}) capacitor c=use_pdk_db*pex_c_scale*{cgs:.3f}f")
+            scs_lines.append(f"  Cds_{safe_d} ({di} {si}) capacitor c=use_pdk_db*pex_c_scale*{cds:.3f}f")
+            scs_lines.append(f"  Cgb_{safe_d} ({gi} {d['b']}) capacitor c=use_pdk_db*pex_c_scale*{cgb:.3f}f")
+            scs_lines.append(f"  Cdb_{safe_d} ({di} {d['b']}) capacitor c=use_pdk_db*pex_c_scale*{cdb:.3f}f")
+            scs_lines.append(f"  Csb_{safe_d} ({si} {d['b']}) capacitor c=use_pdk_db*pex_c_scale*{csb:.3f}f")
+        elif d["type"] == "res":
+            role_counts["PASSIVE_RES"] += 1
+            r_dl = dev_loc.get("resistor") or {}
+            r_head = float(r_dl.get("r_head_1stripe_ohm", 28.0)) / max(float(d.get("mr", 1.0)), 1.0)
+            c_sub = 0.5 * float(r_dl.get("c_sub_ff_um2", 0.21)) * float(d.get("area_um2", 4.0))
+            tc1_r = float(r_dl.get("tc1_per_c", 0.0012))
+            tc2_r = float(r_dl.get("tc2_per_c2", -2.0e-7))
+            ri = f"{safe_d}_ri"
+            rflag = f" {res_cpe_flag}" if (d.get("is_pdk_res") and res_cpe_flag and res_cpe_flag not in d["raw_rest"]) else ""
+            if d.get("is_pdk_res"):
+                scs_lines.append(f"  {d['name']} ({ri} {d['n2']} {d['n_sub']}) {d['master']} {d['raw_rest']}{rflag}".rstrip())
+            else:
+                scs_lines.append(f"  {d['name']} ({ri} {d['n2']}) resistor r={d['val']}")
+            scs_lines.append(f"  Rhead_{safe_d} ({d['n1']} {ri}) resistor r=max(1m, use_pdk_db*pex_r_scale*{r_head:.3f}) tc1={tc1_r:.6f} tc2={tc2_r:.3e} tnom=25")
+            scs_lines.append(f"  Cr1_{safe_d} ({d['n1']} {d['n_sub']}) capacitor c=use_pdk_db*pex_c_scale*{c_sub:.3f}f")
+            scs_lines.append(f"  Cr2_{safe_d} ({d['n2']} {d['n_sub']}) capacitor c=use_pdk_db*pex_c_scale*{c_sub:.3f}f")
+        elif d["type"] == "cap":
+            role_counts["PASSIVE_CAP"] += 1
+            c_dl = dev_loc.get("capacitor") or {}
+            r_lead = float(c_dl.get("r_lead_ohm", 2.2))
+            c_bot = float(c_dl.get("c_bot_ff_um2", 0.15)) * float(d.get("area_um2", 8.0))
+            tc1_c = float(c_dl.get("tc1_per_c", 0.0028))
+            ci = f"{safe_d}_ci"
+            scs_lines.append(f"  Rlead_{safe_d} ({d['n1']} {ci}) resistor r=max(1m, use_pdk_db*pex_r_scale*{r_lead:.3f}) tc1={tc1_c:.6f} tnom=25")
+            scs_lines.append(f"  {d['name']} ({ci} {d['n2']}) {d['master']} {d['raw_rest']}".rstrip())
+            scs_lines.append(f"  Cbot_{safe_d} ({d['n2']} {d['n_sub']}) capacitor c=use_pdk_db*pex_c_scale*{c_bot:.3f}f")
+        elif d["type"] == "ind":
+            scs_lines.append(f"  {d['name']} ({d['n1']} {d['n2']}) {d['master']} {d['raw_rest']}".rstrip())
+
+    # Interconnect routing shunt capacitance (envelope-controlled via route_style) & optional long-wire L
+    scs_lines.append("  // --- Area-Coupled BEOL Interconnect Parasitics (route_style: 0=Compact .. 1=Loose) ---")
+    for net_name, (cw_lo, cw_hi, rw_lo, rw_hi, l_nom) in sorted(net_wire_params.items()):
+        safe_n = re.sub(r"[^A-Za-z0-9_]", "_", net_name)
+        dcw = round(max(0.0, cw_hi - cw_lo), 2)
+        scs_lines.append(f"  Cwire_{safe_n} ({net_name} {default_gnd}) capacitor c=use_pdk_db*pex_c_scale*({cw_lo:.2f}+route_style*{dcw:.2f})f")
+        if include_inductance and l_nom >= 25.0:
+            l_est = round(l_ph_um * l_nom, 2)
+            scs_lines.append(f"  // Long trace (~{l_nom}um): estimated self-inductance L_wire ~ {l_est}pH ({mid_layer}, tc1={tc1_m:.4f}/C)")
+
+    if diff_pairs:
+        scs_lines.append("  // --- Auto-Detected Differential Pair Coupling (doubles under odd-mode Miller effect) ---")
+        for np_n, nn_n in diff_pairs:
+            sn = re.sub(r"[^A-Za-z0-9_]", "_", f"{np_n}_{nn_n}")
+            l_ref = net_wire_params.get(np_n, (0, 0, 0, 0, 12.0))[4]
+            c_diff_ff = round(max(0.25, 0.30 * float(mid_m.get("c_lat_a_ff_um", 0.09)) * l_ref), 2)
+            scs_lines.append(f"  Cdiff_{sn} ({np_n} {nn_n}) capacitor c=use_pdk_db*pex_c_scale*({c_diff_ff:.2f}*(0.6+route_style*0.8))f")
+
+    scs_lines.append(f"ends {parsed_ckt['subckt']}_PEX_AWARE")
+    scs_lines.append("")
+
+    t_r_factor = round(resistance_at_temp(1.0, temp_c, tc1_m, tc2_m, 25.0), 4)
     return {
         "ok": True,
         "mode": "SCHEMATIC_ONLY",
+        "corner": c_norm,
+        "corner_factors": cf_now,
+        "temp_c": round(float(temp_c), 1),
+        "temp_metal_r_factor": t_r_factor,
+        "double_gate": bool(double_gate),
+        "apply_cpe_dedup": bool(apply_cpe_dedup),
+        "device_arch": arch.get("arch", "planar"),
         "subckt": parsed_ckt["subckt"],
-        "device_count": len(parsed_ckt["devices"]),
-        "db_sha256": (db.get("meta") or {}).get("frozen_sha256", ""),
+        "device_count": len(devices),
+        "role_summary": role_counts,
+        "diff_pairs": [list(p) for p in diff_pairs],
+        "est_cell_area_um2": round(est_active_area, 1),
+        "db_sha256": (active_db.get("meta") or {}).get("frozen_sha256", ""),
         "nets": net_rows,
         "surrogate_scs": "\n".join(scs_lines),
         "honest_boundary": (
-            "纯原理图阶段缺失具体走线长度/层次/过孔与对称支路环境信息（物理信息下界），因此本模式输出"
-            "「确定性器件局部下界 + [紧凑自动版图 .. 宽松人工布线] 区间包络」；如需单点高精度逐网复算，请切至模式 2（画布预布线）或模式 3（版图几何复算）。"
+            f"V2.1 物理边界（{c_norm} @ {temp_c:.0f}°C · 金属阻温漂 ×{t_r_factor:.3f}）："
+            "已按真实端子拓扑跨接 Cgd/Cgs/Cds、差分耦合 Cdiff、源极回流阻 Rs、自动角色分流 CPE 防双计与 tc1/tc2 温度系数；"
+            "纯原理图阶段走线长度/层次仍具固有不确定性，故节点互联给出 [紧凑..宽松] 区间包络，切至模式 2/3 可获单点几何复算。"
         ),
-        "summary": f"模式 1（任意 SPICE 网表 {parsed_ckt['subckt']} · {len(parsed_ckt['devices'])} 器件）：已输出 {len(net_rows)} 个节点的器件局部下界与布线包络。",
+        "summary": (
+            f"模式 1（{parsed_ckt['subckt']} · {len(devices)} 器件 · {c_norm} @ {temp_c:.0f}°C）："
+            f"识别 {role_counts['RF_CORE']} 核管 / {role_counts['NATIVE_BIAS_OR_LONGL']} 偏置保留原生CPE / {len(diff_pairs)} 对差分网，已生成可直接仿真的含温漂子电路网表。"
+        ),
     }
 
 
 # ==============================================================================
-# Stage C: Mandatory Accuracy Verification Gate
+# Stage C: Mandatory Accuracy Verification Gate (Split C_gnd/C_cpl/R + Dual-Temp/Corner)
 # ==============================================================================
 def verify_parasitic_db_accuracy(
     db: Dict[str, Any],
     ground_truth_spf: str,
     layout_geometries: Optional[List[Dict[str, Any]]] = None,
+    temp_c: float = 25.0,
+    double_gate: bool = True,
+    hot_ground_truth_spf: str = "",
+    hot_corner: str = "RCMAX",
+    hot_temp_c: float = 110.0,
 ) -> Dict[str, Any]:
     """
-    Compare Unified Process DB predictions (via Mode 3 layout geometry or matched nets)
-    against a ground-truth extracted `.spf` (StarRC or Calibre xRC).
-    Hard Gate Verdicts:
-      - PASS: C_MAPE <= 10% and R_MAPE <= 15%
-      - WARN: max(C_MAPE, R_MAPE) <= 20%
-      - DOWNGRADE_REQUIRED: > 20% -> recommend Hybrid / Orthogonal Test-Key re-calibration
+    Compare Unified Process DB predictions against ground-truth extracted `.spf` (StarRC or Calibre xRC).
+    V2.1 checks C_tot, C_gnd, C_cpl, and R_eff separately (catches C_gnd vs C_cpl error cancellation!)
+    and supports optional dual-corner / dual-temperature verification (e.g. TYP@25C + RCMAX@110C).
     """
-    parsed = parse_dspf_parasitics(ground_truth_spf)
-    gt_map = {n["net"].upper(): n for n in parsed.get("nets", [])}
-    details: List[Dict[str, Any]] = []
-    c_errs: List[float] = []
-    r_errs: List[float] = []
+    def _eval_one(eval_db: Dict[str, Any], spf_txt: str, t_c: float) -> Dict[str, Any]:
+        parsed = parse_dspf_parasitics(spf_txt)
+        gt_map = {n["net"].upper(): n for n in parsed.get("nets", [])}
+        details: List[Dict[str, Any]] = []
+        c_errs: List[float] = []
+        cg_errs: List[float] = []
+        cc_errs: List[float] = []
+        r_errs: List[float] = []
 
-    for g in (layout_geometries or []):
-        net_raw = str(g.get("net", ""))
-        gt = gt_map.get(net_raw.upper())
-        if not gt:
-            continue
-        pred = _eval_layout_net_geometry(db, g)
-        gt_c = max(float(gt["c_tot_ff"]), 0.0)
-        gt_r = max(float(gt["r_eff_ohm"]), 0.0)
-        ce = abs(pred["c_tot_ff"] - gt_c) / gt_c * 100.0 if gt_c >= 0.5 else None
-        re_p = abs(pred["r_eff_ohm"] - gt_r) / gt_r * 100.0 if gt_r >= 0.5 else None
-        if ce is not None:
-            c_errs.append(ce)
-        if re_p is not None:
-            r_errs.append(re_p)
-        details.append({
-            "net": net_raw,
-            "pred_c_ff": pred["c_tot_ff"], "gt_c_ff": round(gt_c, 2),
-            "c_err_pct": round(ce, 2) if ce is not None else None,
-            "pred_r_ohm": pred["r_eff_ohm"], "gt_r_ohm": round(gt_r, 3),
-            "r_err_pct": round(re_p, 2) if re_p is not None else None,
-        })
+        for g in (layout_geometries or []):
+            net_raw = str(g.get("net", ""))
+            gt = gt_map.get(net_raw.upper())
+            if not gt:
+                continue
+            pred = _eval_layout_net_geometry(eval_db, g, temp_c=t_c, double_gate=double_gate)
+            gt_c = max(float(gt["c_tot_ff"]), 0.0)
+            gt_cg = max(float(gt["c_gnd_ff"]), 0.0)
+            gt_cc = max(float(gt["c_cpl_ff"]), 0.0)
+            gt_r = max(float(gt["r_eff_ohm"]), 0.0)
+            ce = abs(pred["c_tot_ff"] - gt_c) / gt_c * 100.0 if gt_c >= 0.5 else None
+            cge = abs(pred["c_gnd_ff"] - gt_cg) / gt_cg * 100.0 if gt_cg >= 0.5 else None
+            cce = abs(pred["c_cpl_ff"] - gt_cc) / gt_cc * 100.0 if gt_cc >= 0.5 else None
+            re_p = abs(pred["r_eff_ohm"] - gt_r) / gt_r * 100.0 if gt_r >= 0.5 else None
+            if ce is not None:
+                c_errs.append(ce)
+            if cge is not None:
+                cg_errs.append(cge)
+            if cce is not None:
+                cc_errs.append(cce)
+            if re_p is not None:
+                r_errs.append(re_p)
+            details.append({
+                "net": net_raw,
+                "pred_c_ff": pred["c_tot_ff"], "gt_c_ff": round(gt_c, 2),
+                "c_err_pct": round(ce, 2) if ce is not None else None,
+                "pred_c_gnd_ff": pred["c_gnd_ff"], "gt_c_gnd_ff": round(gt_cg, 2),
+                "c_gnd_err_pct": round(cge, 2) if cge is not None else None,
+                "pred_c_cpl_ff": pred["c_cpl_ff"], "gt_c_cpl_ff": round(gt_cc, 2),
+                "c_cpl_err_pct": round(cce, 2) if cce is not None else None,
+                "pred_r_ohm": pred["r_eff_ohm"], "gt_r_ohm": round(gt_r, 3),
+                "r_err_pct": round(re_p, 2) if re_p is not None else None,
+            })
 
-    c_mape = round(sum(c_errs) / len(c_errs), 2) if c_errs else None
-    r_mape = round(sum(r_errs) / len(r_errs), 2) if r_errs else None
-    worst_net = ""
-    if details:
-        worst_row = max(details, key=lambda d: max(d["c_err_pct"] or 0.0, d["r_err_pct"] or 0.0))
-        worst_net = worst_row["net"]
+        def _avg(arr: List[float]) -> Optional[float]:
+            return round(sum(arr) / len(arr), 2) if arr else None
 
-    if not details:
-        status = "UNVERIFIED"
-        verdict = "未匹配到可校验网络（请确保验证几何列表中的 net 名与参考 .spf 一致）。"
-    elif (c_mape is None or c_mape <= 10.0) and (r_mape is None or r_mape <= 15.0):
-        status = "PASS"
-        verdict = f"精度验证通过（C_MAPE={c_mape}%, R_MAPE={r_mape}%），允许进入 AnalogCoSim 后仿预测。"
-    elif max(c_mape or 0.0, r_mape or 0.0) <= 20.0:
-        status = "WARN"
-        verdict = f"精度处于警告区（C_MAPE={c_mape}%, R_MAPE={r_mape}%，最差节点 {worst_net}），建议核查对应金属层偏置或局部器件项。"
-    else:
-        status = "DOWNGRADE_REQUIRED"
-        verdict = f"精度未达标（C_MAPE={c_mape}%, R_MAPE={r_mape}%，最差节点 {worst_net}）：触发自动降级，建议改走「混合标定 / 6 合 1 正交 Test-Key PEX」。"
+        c_mape = _avg(c_errs)
+        cg_mape = _avg(cg_errs)
+        cc_mape = _avg(cc_errs)
+        r_mape = _avg(r_errs)
+        worst_net = ""
+        if details:
+            worst_row = max(details, key=lambda d: max(d["c_err_pct"] or 0.0, d["r_err_pct"] or 0.0))
+            worst_net = worst_row["net"]
 
-    ver_block = {
-        "status": status,
-        "c_mape_pct": c_mape,
-        "r_mape_pct": r_mape,
-        "net_count": len(details),
-        "worst_net": worst_net,
-        "verdict": verdict,
-        "details": details,
-    }
+        cancel_warn = bool(
+            c_mape is not None and c_mape <= 10.0
+            and ((cg_mape is not None and cg_mape > 18.0) or (cc_mape is not None and cc_mape > 18.0))
+        )
+        if not details:
+            status = "UNVERIFIED"
+            verdict = "未匹配到可校验网络（请确保验证几何列表中的 net 名与参考 .spf 一致）。"
+        elif cancel_warn:
+            status = "WARN"
+            verdict = f"检出对地/耦合电容正负抵消风险（C_tot={c_mape}%, 但 C_gnd={cg_mape}% / C_cpl={cc_mape}%），建议复查侧向耦合系数。"
+        elif (c_mape is None or c_mape <= 10.0) and (r_mape is None or r_mape <= 15.0):
+            status = "PASS"
+            verdict = f"精度验证通过（C_tot={c_mape}%, C_gnd={cg_mape}%, C_cpl={cc_mape}%, R={r_mape}% @ {t_c:.0f}°C）。"
+        elif max(c_mape or 0.0, r_mape or 0.0) <= 20.0:
+            status = "WARN"
+            verdict = f"精度处于警告区（C={c_mape}%, R={r_mape}%，最差节点 {worst_net}），建议核查对应金属层偏置或局部器件项。"
+        else:
+            status = "DOWNGRADE_REQUIRED"
+            verdict = f"精度未达标（C={c_mape}%, R={r_mape}%，最差节点 {worst_net}）：触发自动降级，建议改走「混合标定 / 6 合 1 正交 Test-Key PEX」。"
+
+        return {
+            "status": status,
+            "corner": normalize_beol_corner((eval_db.get("meta") or {}).get("corner", "TYPICAL")),
+            "temp_c": round(float(t_c), 1),
+            "c_mape_pct": c_mape,
+            "c_gnd_mape_pct": cg_mape,
+            "c_cpl_mape_pct": cc_mape,
+            "r_mape_pct": r_mape,
+            "cancellation_warning": cancel_warn,
+            "net_count": len(details),
+            "worst_net": worst_net,
+            "verdict": verdict,
+            "details": details,
+        }
+
+    ver_block = _eval_one(db, ground_truth_spf, temp_c)
+    if hot_ground_truth_spf and str(hot_ground_truth_spf).strip():
+        hot_db = derive_db_at_corner(db, hot_corner)
+        hot_ver = _eval_one(hot_db, hot_ground_truth_spf, hot_temp_c)
+        ver_block["extreme_corner_check"] = hot_ver
+        order = {"PASS": 0, "WARN": 1, "DOWNGRADE_REQUIRED": 2, "UNVERIFIED": 3}
+        if order.get(hot_ver["status"], 0) > order.get(ver_block["status"], 0):
+            ver_block["status"] = hot_ver["status"]
+        ver_block["verdict"] += f" | 极端角 {hot_ver['corner']}@{hot_temp_c:.0f}°C: [{hot_ver['status']}] C={hot_ver['c_mape_pct']}%, R={hot_ver['r_mape_pct']}%。"
+
     db["verification"] = ver_block
     return {"ok": True, "verification": ver_block, "db": db}
 
@@ -2085,21 +2827,21 @@ def verify_parasitic_db_accuracy(
 # ==============================================================================
 # Built-in Demo Presets (Pure Node Naming, Zero Private Info, Physically Self-Consistent)
 # ==============================================================================
-DEMO_ITF_180NM = """* 180nm 6-Metal Plaintext ITF Sample
+DEMO_ITF_180NM = """* 180nm 6-Metal Plaintext ITF Sample (with CRT1/CRT2 temperature coefficients)
 DIELECTRIC PMD   { THICKNESS=0.85 ER=4.1 }
-CONDUCTOR  M1    { THICKNESS=0.53 RPSQ=0.080 WMIN=0.23 SMIN=0.23 }
+CONDUCTOR  M1    { THICKNESS=0.53 RPSQ=0.080 WMIN=0.23 SMIN=0.23 CRT1=0.0034 CRT2=-2.0e-7 }
 DIELECTRIC IMD12 { THICKNESS=0.85 ER=4.1 }
-CONDUCTOR  M2    { THICKNESS=0.53 RPSQ=0.075 WMIN=0.28 SMIN=0.28 }
+CONDUCTOR  M2    { THICKNESS=0.53 RPSQ=0.075 WMIN=0.28 SMIN=0.28 CRT1=0.0035 CRT2=-2.0e-7 }
 DIELECTRIC IMD23 { THICKNESS=0.88 ER=4.1 }
-CONDUCTOR  M3    { THICKNESS=0.53 RPSQ=0.075 WMIN=0.28 SMIN=0.28 }
+CONDUCTOR  M3    { THICKNESS=0.53 RPSQ=0.075 WMIN=0.28 SMIN=0.28 CRT1=0.0035 CRT2=-2.0e-7 }
 DIELECTRIC IMD34 { THICKNESS=0.90 ER=4.1 }
-CONDUCTOR  M4    { THICKNESS=0.53 RPSQ=0.070 WMIN=0.28 SMIN=0.28 }
-VIA VIA1 { FROM=M1 TO=M2 RPV=4.6 IMAX_MA=0.50 }
-VIA VIA2 { FROM=M2 TO=M3 RPV=4.4 IMAX_MA=0.50 }
-VIA VIA3 { FROM=M3 TO=M4 RPV=4.4 IMAX_MA=0.50 }
+CONDUCTOR  M4    { THICKNESS=0.53 RPSQ=0.070 WMIN=0.28 SMIN=0.28 CRT1=0.0036 CRT2=-2.0e-7 }
+VIA VIA1 { FROM=M1 TO=M2 RPV=4.6 IMAX_MA=0.50 CRT1=0.0020 }
+VIA VIA2 { FROM=M2 TO=M3 RPV=4.4 IMAX_MA=0.50 CRT1=0.0020 }
+VIA VIA3 { FROM=M3 TO=M4 RPV=4.4 IMAX_MA=0.50 CRT1=0.0020 }
 """
 
-DEMO_SPICE_CURRENT_REUSE_180NM = """* 180nm Current-Reuse OTA Subcircuit (Arbitrary Netlist Example)
+DEMO_SPICE_CURRENT_REUSE_180NM = """* 180nm Current-Reuse OTA Subcircuit (Arbitrary SPICE Netlist)
 .subckt DEMO_CR_OTA INP INN OUTP OUTN VBIAS VDD VSS
 MN_INP NET12 INP VTAIL VSS nch w=24u l=0.18u nf=12
 MN_INN NET13 INN VTAIL VSS nch w=24u l=0.18u nf=12
@@ -2109,6 +2851,32 @@ MN_TAIL VTAIL VBIAS VSS VSS nch w=40u l=0.36u nf=16
 R_CM1 OUTP VCM 4k
 R_CM2 OUTN VCM 4k
 .ends DEMO_CR_OTA
+"""
+
+DEMO_SPECTRE_DIFF_AMP_28NM = """// 28nm Differential Cherry-Hooper Stage (Spectre syntax + parameters + X-subckt devices)
+parameters W_DRV=36u NF_DRV=18
+subckt DEMO_CH_28NM (INP INN OUTP OUTN VBIAS VDD VSS)
+  XM1_P (mid_n INP tail_1 VSS) nch_lvt_ckt w=W_DRV l=30n nf=NF_DRV
+  XM1_N (mid_p INN tail_1 VSS) nch_lvt_ckt w=W_DRV l=30n nf=NF_DRV
+  XM2_P (OUTP mid_n tail_2 VSS) nch_lvt_ckt w=W_DRV l=30n nf=NF_DRV
+  XM2_N (OUTN mid_p tail_2 VSS) nch_lvt_ckt w=W_DRV l=30n nf=NF_DRV
+  XM_B1 (tail_1 VBIAS VSS VSS) nch_io_ckt w=48u l=180n nf=16
+  XM_B2 (tail_2 VBIAS VSS VSS) nch_io_ckt w=48u l=180n nf=16
+  XR_LD1P (VDD mid_n VSS) rppo_3t w=0.5u l=1.2u mr=2
+  XR_LD1N (VDD mid_p VSS) rppo_3t w=0.5u l=1.2u mr=2
+  XR_FB_P (OUTP mid_n VSS) rhrpo_3t w=0.5u l=1.5u mr=1
+  XR_FB_N (OUTN mid_p VSS) rhrpo_3t w=0.5u l=1.5u mr=1
+ends DEMO_CH_28NM
+"""
+
+DEMO_SPECTRE_FINFET_INV_TIA_12NM = """// 12nm Resistive-Feedback Inverter TIA (FinFET nfin=4 + thick-ox bias mirror)
+subckt DEMO_INV_TIA_12NM (IN OUT IREF VDD VSS)
+  M_BREF (IREF IREF VSS VSS) n18_ckt l=180n nfin=4 nf=2 m=4
+  M_BMIR (vb_n IREF VSS VSS) n18_ckt l=180n nfin=4 nf=2 m=4
+  MP0 (OUT IN VDD VDD) plvt08_ckt l=16n nfin=4 nf=16 m=2
+  MN0 (OUT IN VSS VSS) nlvt08_ckt l=16n nfin=4 nf=14 m=2
+  R_FB (IN OUT VSS) rhrpo_3t_ckt wr=500n lr=1.10u mr=2
+ends DEMO_INV_TIA_12NM
 """
 
 DEMO_VERIFY_GEOMETRIES_180NM: List[Dict[str, Any]] = [
@@ -2137,13 +2905,13 @@ DEMO_VERIFY_GEOMETRIES_180NM: List[Dict[str, Any]] = [
 ]
 
 
-def synthesize_demo_verify_spf(db: Dict[str, Any], noise_pct: float = 2.5) -> str:
-    """Create a self-consistent reference verification `.spf` matching DEMO_VERIFY_GEOMETRIES_180NM."""
-    lines = ["* [DEMO_SYNTHETIC_VERIFY_SPF] Reference verification netlist"]
+def synthesize_demo_verify_spf(db: Dict[str, Any], noise_pct: float = 2.5, temp_c: float = 25.0) -> str:
+    """Create a self-consistent reference verification `.spf` matching DEMO_VERIFY_GEOMETRIES_180NM at `temp_c`."""
+    lines = [f"* [DEMO_SYNTHETIC_VERIFY_SPF] Reference verification netlist @ {temp_c:.0f}C"]
     cid = 1
     rid = 1
     for idx, g in enumerate(DEMO_VERIFY_GEOMETRIES_180NM):
-        ev = _eval_layout_net_geometry(db, g)
+        ev = _eval_layout_net_geometry(db, g, temp_c=temp_c)
         # Apply small deterministic physical discrepancy (+/- noise_pct) to exercise verification gate
         scale_c = 1.0 + ((noise_pct / 100.0) if idx % 2 == 0 else -(noise_pct / 100.0))
         scale_r = 1.0 - ((noise_pct / 100.0) if idx % 2 == 0 else -(noise_pct / 100.0))

@@ -121,24 +121,30 @@ def predict_node_parasitics(
     l_gate_um: float = 0.15,
     dual_gate_strap: bool = True,
     calibration: Optional[Dict[str, float]] = None,
+    temp_c: float = 25.0,
 ) -> Dict[str, Any]:
     """
-    Estimate pre-layout post-PEX parasitics (TYPICAL & RCMAX corners) and bandwidth
-    impact so the engineer feels real layout weight while tuning the schematic.
+    Estimate pre-layout post-PEX parasitics (TYPICAL & RCMAX corners, temperature-aware TCR)
+    and bandwidth impact so the engineer feels real layout weight while tuning the schematic.
     """
     mdl = _get_beol_model(pdk_id)
     cal = calibration or {}
     k_cg = float(cal.get("k_c_gnd", 1.0))
     k_cc = float(cal.get("k_c_cpl", 1.0))
     k_r = float(cal.get("k_r_eff", 1.0))
+    dt = float(temp_c) - 25.0
+    tc1_metal = 0.0033
+    tc1_gate = 0.0018
+    k_temp_metal = max(0.3, 1.0 + tc1_metal * dt - 3.5e-7 * dt * dt)
+    k_temp_gate = max(0.3, 1.0 + tc1_gate * dt - 3.0e-7 * dt * dt)
 
     L = max(1.0, float(wire_len_um))
     W = max(0.1, float(wire_width_um))
     S = max(0.15, float(neighbor_spacing_um))
     L_ov = max(0.0, min(L, float(overlap_len_um)))
 
-    # 1. Wire R, C_gnd, and lateral + crossing C_cpl (TYPICAL)
-    r_wire_typ = (mdl["r_sheet_mid_ohm_sq"] * (L / W) + 0.35) * k_r
+    # 1. Wire R (temperature-scaled), C_gnd, and lateral + crossing C_cpl (TYPICAL)
+    r_wire_typ = (mdl["r_sheet_mid_ohm_sq"] * (L / W) + 0.35) * k_r * k_temp_metal
     c_gnd_typ = ((mdl["c_area_ff_um2"] * W + 2.0 * mdl["c_fringe_ff_um"]) * L) * k_cg
     # Lateral coupling scales inversely with spacing^0.85 plus broadside crossing overlap
     c_lat_typ = mdl["c_cpl_ref_ff_um"] * (L_ov * (1.0 / (S ** 0.85)))
@@ -158,7 +164,7 @@ def predict_node_parasitics(
     r_poly_per_finger = mdl["r_gate_sheet_ohm_sq"] * (float(w_finger_um) / max(float(l_gate_um), 0.014)) / strap_div
     r_cont_per_finger = 6.0 / (2.0 if dual_gate_strap else 1.0)
     # Plus inter-row metal strap resistance growing gently with m_mult
-    r_g_eff_ohm = (r_poly_per_finger + r_cont_per_finger) / n_tot + 0.12 * max(0, int(m_mult) - 1)
+    r_g_eff_ohm = ((r_poly_per_finger + r_cont_per_finger) / n_tot + 0.12 * max(0, int(m_mult) - 1)) * k_temp_gate
 
     # 3. Shunt-peaked -3 dB bandwidth estimation: PRE_IDEAL vs predicted POST_TYP vs POST_RCMAX
     def _eval_bw_ghz(c_total_ff: float, r_ser: float) -> float:
@@ -298,7 +304,7 @@ def generate_pex_surrogate_netlist(
             f"// Net {net} | C_gnd={vals['c_gnd_ff']}fF, C_cpl={vals['c_cpl_ff']}fF, "
             f"R_wire={vals['r_wire_ohm']}Ohm | BW_est={vals['bw_3db_ghz']}GHz"
         )
-        lines.append(f"{prefix}R_PRE_{net} ({net} {net}_int) resistor r=max(1m, use_pex_surrogate*{vals['r_wire_ohm']})")
+        lines.append(f"{prefix}R_PRE_{net} ({net} {net}_int) resistor r=max(1m, use_pex_surrogate*{vals['r_wire_ohm']}) tc1=0.003300 tc2=-3.500e-07 tnom=25")
         lines.append(f"{prefix}C_PRE_GND_{net} ({net}_int AVSS) capacitor c=use_pex_surrogate*{vals['c_gnd_ff']}f")
         lines.append(f"{prefix}C_PRE_CPL_{net} ({net}_int AGGR_REF) capacitor c=use_pex_surrogate*{vals['c_cpl_ff']}f")
         lines.append("")
@@ -1200,9 +1206,9 @@ def predict_unseen_circuit_from_basis(
         cgb, cdb, csb = u["c_gb"] * w_um, u["c_db"] * w_um, u["c_sb"] * w_um
         di, gi, si = f"{name}_di", f"{name}_gi", f"{name}_si"
         return [
-            f"  Rg_{name} ({g_n} {gi}) resistor r=max(1m, use_pdk_basis*{rg:.3f})",
-            f"  Rd_{name} ({d_n} {di}) resistor r=max(1m, use_pdk_basis*{rd:.3f})",
-            f"  Rs_{name} ({s_n} {si}) resistor r=max(1m, use_pdk_basis*{rs:.3f})",
+            f"  Rg_{name} ({g_n} {gi}) resistor r=max(1m, use_pdk_basis*{rg:.3f}) tc1=0.001800 tc2=-3.500e-07 tnom=25",
+            f"  Rd_{name} ({d_n} {di}) resistor r=max(1m, use_pdk_basis*{rd:.3f}) tc1=0.001800 tc2=-3.500e-07 tnom=25",
+            f"  Rs_{name} ({s_n} {si}) resistor r=max(1m, use_pdk_basis*{rs:.3f}) tc1=0.001800 tc2=-3.500e-07 tnom=25",
             f"  Cgd1_{name} ({g_n} {d_n}) capacitor c=use_pdk_basis*{0.3*cgd:.3f}f",
             f"  Cgd2_{name} ({gi}  {di})  capacitor c=use_pdk_basis*{0.7*cgd:.3f}f",
             f"  Cgs1_{name} ({g_n} {s_n}) capacitor c=use_pdk_basis*{0.3*cgs:.3f}f",
@@ -1220,7 +1226,7 @@ def predict_unseen_circuit_from_basis(
         rw = max(0.2, r_via + r_m * l_um)
         cw = max(0.1, b["wire"]["c_per_um"] * l_um)
         return [
-            f"  Rw_{tag} ({n1} {n2}) resistor r=max(1m, use_pdk_basis*{rw:.3f})",
+            f"  Rw_{tag} ({n1} {n2}) resistor r=max(1m, use_pdk_basis*{rw:.3f}) tc1=0.003300 tc2=-3.500e-07 tnom=25",
             f"  Cw1_{tag} ({n1} 0) capacitor c=use_pdk_basis*{0.5*cw:.3f}f",
             f"  Cw2_{tag} ({n2} 0) capacitor c=use_pdk_basis*{0.5*cw:.3f}f",
         ]
@@ -1230,7 +1236,7 @@ def predict_unseen_circuit_from_basis(
         rh = r1 / max(m_stripes, 1)
         ch = 0.5 * b["passives"]["c_res_sub_um2"] * area_um2
         return [
-            f"  Rh_{tag} ({n1} {tag}_i) resistor r=max(1m, use_pdk_basis*{rh:.3f})",
+            f"  Rh_{tag} ({n1} {tag}_i) resistor r=max(1m, use_pdk_basis*{rh:.3f}) tc1=0.001200 tc2=-2.000e-07 tnom=25",
             f"  Cr1_{tag} ({n1} 0) capacitor c=use_pdk_basis*{ch:.3f}f",
             f"  Cr2_{tag} ({n2} 0) capacitor c=use_pdk_basis*{ch:.3f}f",
         ]

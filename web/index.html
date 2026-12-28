@@ -1808,9 +1808,10 @@
           <div class="card-title"><span>STEP 1 · 三路自适应 PDK 扫描建库（4 维判别）</span></div>
           <div style="display:flex;gap:6px;margin-bottom:6px;">
             <select id="v2ScanPreset" class="mini-sel" style="flex:1;" onchange="onV2PresetChange()">
-              <option value="demo_180nm_itf_hybrid" selected>示例 A · 180nm 明文 ITF（部分可读 → 路径 2 混合标定）</option>
+              <option value="demo_180nm_itf_hybrid" selected>示例 A · 180nm 明文 ITF（含 CRT1 温漂 · 路径 2 混合标定）</option>
               <option value="demo_180nm_readable_full">示例 B · 180nm 全可读规则表（6/6 域 → 路径 1 直读解析）</option>
               <option value="demo_28nm_encrypted_testkey">示例 C · 28nm 加密 .nxtgrd/.xrc（不可读 → 路径 3 Test-Key）</option>
+              <option value="demo_12nm_partial_hide_itf">示例 D · 12nm 半加密 ITF (#beginHide / use_encryption → 路径 3)</option>
               <option value="custom_input">自定义 · 扫描本地 PDK 目录或粘贴 ITF/ICT/RC 规则文本</option>
             </select>
             <button class="btn btn-green" style="padding:3px 10px;font-size:11px;" onclick="runV2ScanSources()">🔍 扫描路由</button>
@@ -1848,15 +1849,41 @@
         </div>
 
         <div class="card" style="margin:0;border-color:rgba(168,85,247,0.45);">
-          <div class="card-title"><span>STEP 4 · 三档几何解耦预测（Φ_PDK ⊗ G_Layout）</span></div>
-          <div style="display:flex;gap:6px;margin-bottom:6px;">
+          <div class="card-title"><span>STEP 4 · 三档几何解耦 + 5 角温漂预测（Φ_PDK(Corner, T) ⊗ G_Layout）</span></div>
+          <div style="display:flex;gap:6px;margin-bottom:5px;">
             <select id="v2PredictMode" class="mini-sel" style="flex:1;" onchange="runV2Predict()">
-              <option value="SCHEMATIC_ONLY" selected>模式 1 · 任意 SPICE 原理图网表（局部下界 + 紧凑/宽松包络）</option>
+              <option value="SCHEMATIC_ONLY" selected>模式 1 · 任意 SPICE/Spectre 网表（跨端子 Cgd/Cgs/Cds + 温漂可运行子电路）</option>
               <option value="FLOORPLAN_PREROUTE">模式 2 · 当前画布 Floorplan 虚拟预布线 × 统一库</option>
               <option value="LAYOUT_GEOMETRY_FAST_CALC">模式 3 · 实际版图几何段/间距/过孔秒级复算</option>
             </select>
             <button class="btn btn-green" style="padding:3px 9px;font-size:10.5px;" onclick="runV2Predict()">🚀 预测</button>
             <button class="btn" style="padding:3px 7px;font-size:10.5px;" onclick="copyV2Scs()">📋 .scs</button>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:5px;font-size:10px;color:#cbd5e1;">
+            <span>工艺角</span>
+            <select id="v2CornerSel" class="mini-sel" style="width:128px;" onchange="runV2Predict()">
+              <option value="TYPICAL" selected>TYPICAL (基准)</option>
+              <option value="RCMAX">RCMAX (R↑ C↑)</option>
+              <option value="CMAX">CMAX (C↑ R↓)</option>
+              <option value="CMIN">CMIN (C↓ R↑)</option>
+              <option value="RCMIN">RCMIN (R↓ C↓)</option>
+            </select>
+            <span>温度</span>
+            <select id="v2TempSel" class="mini-sel" style="width:76px;" onchange="runV2Predict()">
+              <option value="-40">-40°C</option>
+              <option value="0">0°C</option>
+              <option value="25" selected>25°C</option>
+              <option value="85">85°C</option>
+              <option value="110">110°C</option>
+              <option value="125">125°C</option>
+            </select>
+            <label style="display:flex;align-items:center;gap:3px;cursor:pointer;"><input type="checkbox" id="v2DblGateChk" checked onchange="runV2Predict()" />双边栅</label>
+            <label style="display:flex;align-items:center;gap:3px;cursor:pointer;"><input type="checkbox" id="v2CpeDedupChk" checked onchange="runV2Predict()" />CPE防双计</label>
+            <select id="v2NetlistPreset" class="mini-sel" style="flex:1;min-width:140px;" onchange="onV2NetlistPresetChange()">
+              <option value="demo_180nm_ota" selected>模板 1 · 180nm 电流复用 OTA (SPICE)</option>
+              <option value="demo_28nm_ch">模板 2 · 28nm 差分 Cherry-Hooper (Spectre XM*)</option>
+              <option value="demo_12nm_inv_tia">模板 3 · 12nm 反相器 TIA (FinFET nfin=4)</option>
+            </select>
           </div>
           <textarea id="v2SpiceInput" rows="4" style="width:100%;background:#060b16;color:#d8b4fe;border:1px solid #334155;border-radius:6px;padding:5px;font-size:10px;font-family:var(--mono);margin-bottom:6px;">* 180nm Current-Reuse OTA Subcircuit
 .subckt DEMO_CR_OTA INP INN OUTP OUTN VBIAS VDD VSS
@@ -2137,6 +2164,15 @@ function offlineRoute(method, url, body) {
         db: { meta: { pdk_id: "180nm", route_taken: "DIRECT_PARSE", coverage_pct: 100.0, frozen_sha256: "offline_direct_01" } },
       };
     }
+    if (preset === "demo_12nm_partial_hide_itf") {
+      return {
+        ok: true, pdk_id: "12nm", corner: "TYPICAL", route: "TESTKEY_PEX",
+        route_label: "路径 3 · 检出半加密区 (#beginHide / use_encryption) -> 切换 6 合 1 正交 Test-Key PEX",
+        next_action: "检测到头部明文后隐藏加密区，已拦截伪明文解析；请使用 6 合 1 Test-Key 跑 1 次 PEX 反演。",
+        criteria_checks: { encryption_free_count: 0, encrypted_or_binary_count: 2, recognized_formats: [], coverage_pct: 0.0, covered_domains: [], missing_domains: ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r", "device_local"], parse_confidence: 0.0 },
+        db: { meta: { pdk_id: "12nm", route_taken: "TESTKEY_PEX", coverage_pct: 0.0, frozen_sha256: "offline_hide_12" } },
+      };
+    }
     if (preset === "demo_28nm_encrypted_testkey") {
       return {
         ok: true, pdk_id: "28nm", corner: "TYPICAL", route: "TESTKEY_PEX",
@@ -2179,8 +2215,8 @@ function offlineRoute(method, url, body) {
     return {
       ok: true,
       verification: {
-        status: "PASS", c_mape_pct: 2.5, r_mape_pct: 2.5, net_count: 2, worst_net: "NET12",
-        verdict: "精度验证通过（C_MAPE=2.5%, R_MAPE=2.5%），允许进入 AnalogCoSim 后仿预测。",
+        status: "PASS", corner: "TYPICAL", temp_c: 25.0, c_mape_pct: 2.5, c_gnd_mape_pct: 2.5, c_cpl_mape_pct: 2.5, r_mape_pct: 2.5, net_count: 2, worst_net: "NET12",
+        verdict: "精度验证通过（C_tot=2.5%, C_gnd=2.5%, C_cpl=2.5%, R=2.5% @ 25°C）。 | 极端角 RCMAX@110°C: [PASS] C=3.1%, R=3.1%。",
         details: [
           { net: "NET12", pred_c_ff: 33.91, gt_c_ff: 34.76, c_err_pct: 2.44, pred_r_ohm: 16.58, gt_r_ohm: 16.17, r_err_pct: 2.54 },
           { net: "OUTP", pred_c_ff: 26.82, gt_c_ff: 26.15, c_err_pct: 2.56, pred_r_ohm: 9.81, gt_r_ohm: 10.06, r_err_pct: 2.49 },
@@ -2190,35 +2226,41 @@ function offlineRoute(method, url, body) {
   }
   if (path === "/api/pdk/v2/predict") {
     const pm = String((body && body.mode) || "SCHEMATIC_ONLY").toUpperCase();
+    const cor = String((body && body.corner) || "TYPICAL").toUpperCase();
+    const tc = Number((body && body.temp_c !== undefined) ? body.temp_c : 25);
+    const cMat = { TYPICAL: [1.0, 1.0], CMAX: [0.90, 1.20], CMIN: [1.12, 0.82], RCMAX: [1.22, 1.12], RCMIN: [0.82, 0.88] };
+    const [kr, kc] = cMat[cor] || [1.0, 1.0];
+    const kt = Math.max(0.3, 1.0 + 0.0033 * (tc - 25));
+    const rf = kr * kt;
     if (pm === "LAYOUT_GEOMETRY_FAST_CALC") {
       return {
-        ok: true, mode: pm,
+        ok: true, mode: pm, corner: cor, temp_c: tc,
         nets: [
-          { net: "NET12", c_gnd_ff: 12.14, c_cpl_ff: 21.77, c_tot_ff: 33.91, r_eff_ohm: 16.58 },
-          { net: "OUTP", c_gnd_ff: 9.96, c_cpl_ff: 16.86, c_tot_ff: 26.82, r_eff_ohm: 9.81 },
+          { net: "NET12", c_gnd_ff: +(12.14 * kc).toFixed(2), c_cpl_ff: +(21.77 * kc).toFixed(2), c_tot_ff: +(33.91 * kc).toFixed(2), r_eff_ohm: +(16.58 * rf).toFixed(2) },
+          { net: "OUTP", c_gnd_ff: +(9.96 * kc).toFixed(2), c_cpl_ff: +(16.86 * kc).toFixed(2), c_tot_ff: +(26.82 * kc).toFixed(2), r_eff_ohm: +(9.81 * rf).toFixed(2) },
         ],
-        summary: "模式 3（实际版图几何 × 统一工艺库）：离线预览已完成 2 个网络的毫秒级物理复算。",
+        summary: `模式 3（实际版图几何 · ${cor} @ ${tc}°C）：离线预览已完成 2 个网络物理复算（阻温漂 ×${kt.toFixed(3)}）。`,
       };
     }
     if (pm === "FLOORPLAN_PREROUTE") {
       return {
-        ok: true, mode: pm,
+        ok: true, mode: pm, corner: cor, temp_c: tc,
         nets: [
-          { net: "MID_P", hpwl_um: 48.0, route_layer: "M2", c_gnd_ff: 5.42, c_cpl_ff: 4.18, c_tot_ff: 9.60, r_eff_ohm: 10.50 },
-          { net: "OUTP", hpwl_um: 36.0, route_layer: "M2", c_gnd_ff: 4.06, c_cpl_ff: 3.14, c_tot_ff: 7.20, r_eff_ohm: 9.00 },
+          { net: "MID_P", hpwl_um: 48.0, route_layer: "M2", c_gnd_ff: +(5.42 * kc).toFixed(2), c_cpl_ff: +(4.18 * kc).toFixed(2), c_tot_ff: +(9.60 * kc).toFixed(2), r_eff_ohm: +(10.50 * rf).toFixed(2) },
+          { net: "OUTP", hpwl_um: 36.0, route_layer: "M2", c_gnd_ff: +(4.06 * kc).toFixed(2), c_cpl_ff: +(3.14 * kc).toFixed(2), c_tot_ff: +(7.20 * kc).toFixed(2), r_eff_ohm: +(9.00 * rf).toFixed(2) },
         ],
-        summary: "模式 2（画布 Floorplan HPWL 预布线 × 统一工艺库）：基于当前画布模块坐标实时估算。",
+        summary: `模式 2（画布 Floorplan HPWL 预布线 · ${cor} @ ${tc}°C）：基于当前画布模块坐标实时估算。`,
       };
     }
     return {
-      ok: true, mode: "SCHEMATIC_ONLY", subckt: "DEMO_CR_OTA", device_count: 5,
+      ok: true, mode: "SCHEMATIC_ONLY", corner: cor, temp_c: tc, temp_metal_r_factor: +kt.toFixed(4), subckt: "DEMO_CR_OTA", device_count: 5,
       nets: [
-        { net: "NET12", fanout: 2, c_device_local_ff: 24.48, c_envelope_ff: [26.8, 36.4], r_envelope_ohm: [6.2, 22.1], l_span_envelope_um: [12.5, 44.0] },
-        { net: "OUTP", fanout: 1, c_device_local_ff: 14.29, c_envelope_ff: [15.8, 22.6], r_envelope_ohm: [4.9, 17.8], l_span_envelope_um: [8.0, 26.0] },
+        { net: "NET12", fanout: 2, c_device_local_ff: +(24.48 * kc).toFixed(2), c_envelope_ff: [+(26.8 * kc).toFixed(2), +(36.4 * kc).toFixed(2)], r_envelope_ohm: [+(6.2 * rf).toFixed(2), +(22.1 * rf).toFixed(2)], l_span_envelope_um: [12.5, 44.0] },
+        { net: "OUTP", fanout: 1, c_device_local_ff: +(14.29 * kc).toFixed(2), c_envelope_ff: [+(15.8 * kc).toFixed(2), +(22.6 * kc).toFixed(2)], r_envelope_ohm: [+(4.9 * rf).toFixed(2), +(17.8 * rf).toFixed(2)], l_span_envelope_um: [8.0, 26.0] },
       ],
-      surrogate_scs: "// Offline V2.0 Schematic-Only Envelope\nparameters use_pdk_db=1 route_style=0.35\nC_DB_NET12 (NET12_int VSS) capacitor c=use_pdk_db*(26.8+route_style*9.6)f\n",
-      honest_boundary: "纯原理图阶段缺失具体走线几何信息，输出「器件局部下界 + 紧凑/宽松布线包络」；切至模式 2/3 可获高精度单点复算。",
-      summary: "模式 1（任意 SPICE 网表 DEMO_CR_OTA）：已输出器件局部下界与布线包络。",
+      surrogate_scs: `// Offline V2.1 Runnable Wrapper (${cor} @ ${tc}C, tc1/tc2/tnom=25)\nparameters use_pdk_db=1 route_style=0.35 pex_r_scale=1.00 pex_c_scale=1.00\nsubckt DEMO_CR_OTA_PEX_AWARE (INP INN OUTP OUTN VBIAS VDD VSS)\n  Rg_MN_INP (INP MN_INP_gi) resistor r=max(1m, use_pdk_db*pex_r_scale*7.917) tc1=0.001800 tc2=-3.500e-07 tnom=25\n  Cgd_MN_INP (MN_INP_gi MN_INP_di) capacitor c=use_pdk_db*pex_c_scale*3.360f\n  Cdiff_OUTP_OUTN (OUTP OUTN) capacitor c=use_pdk_db*pex_c_scale*0.65f\nends DEMO_CR_OTA_PEX_AWARE\n`,
+      honest_boundary: `V2.1 物理边界（${cor} @ ${tc}°C · 金属阻温漂 ×${kt.toFixed(3)}）：已跨接 Cgd/Cgs/Cds、差分耦合 Cdiff、源极阻 Rs 与 tc1/tc2 温度系数。`,
+      summary: `模式 1（DEMO_CR_OTA · ${cor} @ ${tc}°C）：已生成可直接仿真的含温漂与 CPE 防双计子电路。`,
     };
   }
   if (path === "/api/server/select") return { ok: true, active_server: { id: "local_only", mode: "LOCAL" }, servers_info: offlineRoute("GET", "/api/servers", null) };
@@ -6349,15 +6391,62 @@ async function runV2VerifyDb() {
   }
 }
 
+const V2_NETLIST_PRESETS = {
+  demo_180nm_ota: `* 180nm Current-Reuse OTA Subcircuit
+.subckt DEMO_CR_OTA INP INN OUTP OUTN VBIAS VDD VSS
+MN_INP NET12 INP VTAIL VSS nch w=24u l=0.18u nf=12
+MN_INN NET13 INN VTAIL VSS nch w=24u l=0.18u nf=12
+MP_INP OUTP  INP NET12 VDD pch w=36u l=0.18u nf=18
+MP_INN OUTN  INN NET13 VDD pch w=36u l=0.18u nf=18
+MN_TAIL VTAIL VBIAS VSS VSS nch w=40u l=0.36u nf=16
+R_CM1 OUTP VCM 4k
+R_CM2 OUTN VCM 4k
+.ends DEMO_CR_OTA`,
+  demo_28nm_ch: `// 28nm Differential Cherry-Hooper Stage (Spectre parameters + XM* subckt)
+parameters W_DRV=36u NF_DRV=18
+subckt DEMO_CH_28NM (INP INN OUTP OUTN VBIAS VDD VSS)
+  XM1_P (mid_n INP tail_1 VSS) nch_lvt_ckt w=W_DRV l=30n nf=NF_DRV
+  XM1_N (mid_p INN tail_1 VSS) nch_lvt_ckt w=W_DRV l=30n nf=NF_DRV
+  XM2_P (OUTP mid_n tail_2 VSS) nch_lvt_ckt w=W_DRV l=30n nf=NF_DRV
+  XM2_N (OUTN mid_p tail_2 VSS) nch_lvt_ckt w=W_DRV l=30n nf=NF_DRV
+  XM_B1 (tail_1 VBIAS VSS VSS) nch_io_ckt w=48u l=180n nf=16
+  XR_LD1P (VDD mid_n VSS) rppo_3t w=0.5u l=1.2u mr=2
+  XR_LD1N (VDD mid_p VSS) rppo_3t w=0.5u l=1.2u mr=2
+ends DEMO_CH_28NM`,
+  demo_12nm_inv_tia: `// 12nm Resistive-Feedback Inverter TIA (FinFET nfin=4 + thick-ox bias mirror)
+subckt DEMO_INV_TIA_12NM (IN OUT IREF VDD VSS)
+  M_BREF (IREF IREF VSS VSS) n18_ckt l=180n nfin=4 nf=2 m=4
+  M_BMIR (vb_n IREF VSS VSS) n18_ckt l=180n nfin=4 nf=2 m=4
+  MP0 (OUT IN VDD VDD) plvt08_ckt l=16n nfin=4 nf=16 m=2
+  MN0 (OUT IN VSS VSS) nlvt08_ckt l=16n nfin=4 nf=14 m=2
+  R_FB (IN OUT VSS) rhrpo_3t_ckt wr=500n lr=1.10u mr=2
+ends DEMO_INV_TIA_12NM`,
+};
+
+function onV2NetlistPresetChange() {
+  const k = (document.getElementById("v2NetlistPreset") || {}).value || "demo_180nm_ota";
+  const spEl = document.getElementById("v2SpiceInput");
+  if (spEl && V2_NETLIST_PRESETS[k]) spEl.value = V2_NETLIST_PRESETS[k];
+  runV2Predict();
+}
+
 async function runV2Predict() {
   try {
     const mode = (document.getElementById("v2PredictMode") || {}).value || "SCHEMATIC_ONLY";
+    const corner = (document.getElementById("v2CornerSel") || {}).value || "TYPICAL";
+    const temp_c = Number((document.getElementById("v2TempSel") || {}).value || 25);
+    const double_gate = !!(document.getElementById("v2DblGateChk") || { checked: true }).checked;
+    const apply_cpe_dedup = !!(document.getElementById("v2CpeDedupChk") || { checked: true }).checked;
     const spiceTxt = ((document.getElementById("v2SpiceInput") || {}).value || "").trim();
     const spEl = document.getElementById("v2SpiceInput");
     if (spEl) spEl.style.display = mode === "SCHEMATIC_ONLY" ? "block" : "none";
     const res = await apiPost("/api/pdk/v2/predict", {
       db: ACTIVE_V2_DB,
       mode,
+      corner,
+      temp_c,
+      double_gate,
+      apply_cpe_dedup,
       spice_netlist: spiceTxt,
     });
     const tbl = document.getElementById("v2PredictTable");
@@ -6367,18 +6456,18 @@ async function runV2Predict() {
         const rows = (res.nets || []).map(n =>
           `<tr><td style="padding:2px 4px;"><code>${escHtml(n.net)}</code></td><td style="padding:2px 4px;">${n.c_device_local_ff} fF</td><td style="padding:2px 4px;color:#fde68a;">[${n.c_envelope_ff[0]} .. ${n.c_envelope_ff[1]}] fF</td><td style="padding:2px 4px;">[${n.r_envelope_ohm[0]} .. ${n.r_envelope_ohm[1]}] Ω</td></tr>`
         ).join("");
-        html += `<table style="width:100%;border-collapse:collapse;font-size:10px;"><tr style="color:#94a3b8;text-align:left;"><th>节点</th><th>器件局部下界</th><th>总容包络 [紧凑..宽松]</th><th>电阻包络</th></tr>${rows}</table>`;
+        html += `<table style="width:100%;border-collapse:collapse;font-size:10px;"><tr style="color:#94a3b8;text-align:left;"><th>节点</th><th>器件局部下界</th><th>总容包络 [紧凑..宽松]</th><th>电阻包络 (@${temp_c}°C)</th></tr>${rows}</table>`;
         if (res.honest_boundary) html += `<div style="margin-top:4px;font-size:9.8px;color:#93c5fd;">ℹ️ ${escHtml(res.honest_boundary)}</div>`;
       } else {
         const rows = (res.nets || []).map(n =>
           `<tr><td style="padding:2px 4px;"><code>${escHtml(n.net)}</code></td><td style="padding:2px 4px;">${n.c_gnd_ff} fF</td><td style="padding:2px 4px;">${n.c_cpl_ff} fF</td><td style="padding:2px 4px;color:#7dd3fc;font-weight:700;">${n.c_tot_ff} fF</td><td style="padding:2px 4px;color:#fde68a;">${n.r_eff_ohm} Ω</td></tr>`
         ).join("");
-        html += `<table style="width:100%;border-collapse:collapse;font-size:10px;"><tr style="color:#94a3b8;text-align:left;"><th>节点</th><th>C_gnd</th><th>C_cpl</th><th>C_tot</th><th>R_eff</th></tr>${rows}</table>`;
+        html += `<table style="width:100%;border-collapse:collapse;font-size:10px;"><tr style="color:#94a3b8;text-align:left;"><th>节点</th><th>C_gnd</th><th>C_cpl</th><th>C_tot</th><th>R_eff (@${temp_c}°C)</th></tr>${rows}</table>`;
       }
       tbl.innerHTML = html;
     }
     const scsEl = document.getElementById("v2PredictScs");
-    if (scsEl) scsEl.textContent = res.surrogate_scs || "// 当前模式为逐网物理复算表；切至模式 1 可直接导出可开关 .scs 包络代理网表。\n";
+    if (scsEl) scsEl.textContent = res.surrogate_scs || "// 当前模式为逐网物理复算表；切至模式 1 可直接导出可运行含温漂子电路 (.scs)。\n";
   } catch (err) {
     showToast("三档预测失败: " + err.message);
   }
