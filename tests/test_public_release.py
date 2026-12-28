@@ -853,6 +853,94 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
+    def test_15f_v23_assura_procfile_p2lvs_calibre_xrc_ict_and_spectre_multi(self):
+        from backend.pdk_parasitic_db import (
+            DEMO_ASSURA_P2LVS_180NM,
+            DEMO_ASSURA_PROCFILE_180NM,
+            DEMO_CALIBRE_XRC_RULES_180NM,
+            _layer_pair_from_profile,
+            parse_arbitrary_spice_netlist,
+            scan_pdk_parasitic_sources,
+        )
+
+        # 1. Assura procfile + p2lvsfile pair (classic 180nm 1P6M stack)
+        r_as = scan_pdk_parasitic_sources(
+            inline_files={
+                "procfile": DEMO_ASSURA_PROCFILE_180NM,
+                "p2lvsfile": DEMO_ASSURA_P2LVS_180NM,
+            },
+            pdk_id="180nm",
+        )
+        self.assertEqual(r_as["route"], "HYBRID_CALIBRATION")
+        self.assertGreaterEqual(r_as["criteria_checks"]["parse_confidence"], 0.90)
+        self.assertIn("ASSURA_PROCFILE", r_as["criteria_checks"]["recognized_formats"])
+        self.assertIn("ASSURA_P2LVS", r_as["criteria_checks"]["recognized_formats"])
+        self.assertAlmostEqual(r_as["db"]["beol_layers"]["M1"]["r_sq_ohm"], 0.080, places=3)
+        self.assertAlmostEqual(r_as["db"]["beol_layers"]["M6"]["r_sq_ohm"], 0.010, places=3)
+        self.assertAlmostEqual(r_as["db"]["beol_layers"]["M1"]["tc1_per_c"], 0.0034, places=4)
+        self.assertAlmostEqual(r_as["db"]["vias"]["VIA1"]["r_via_ohm"], 5.8, places=2)
+        self.assertAlmostEqual(r_as["db"]["vias"]["VIA5"]["r_via_ohm"], 2.4, places=2)
+        self.assertGreater(
+            r_as["db"]["beol_layers"]["M1"]["c_area_ff_um2"],
+            r_as["db"]["beol_layers"]["M6"]["c_area_ff_um2"],
+        )
+
+        # 2. Calibre xRC rules (direct 2D field-solver C_area / C_ov / C_fringe / C_lat + TC1)
+        r_cx = scan_pdk_parasitic_sources(
+            inline_files={"rules": DEMO_CALIBRE_XRC_RULES_180NM},
+            pdk_id="180nm",
+        )
+        self.assertEqual(r_cx["route"], "HYBRID_CALIBRATION")
+        self.assertIn("CALIBRE_XRC_RULES", r_cx["criteria_checks"]["recognized_formats"])
+        self.assertAlmostEqual(r_cx["db"]["beol_layers"]["M1"]["c_area_ff_um2"], 0.0320, places=4)
+        self.assertAlmostEqual(r_cx["db"]["c_overlap_ff_um2"]["M1:M2"], 0.0400, places=4)
+        self.assertGreater(r_cx["db"]["beol_layers"]["M1"]["c_fringe_ff_um"], 0.020)
+        self.assertGreater(r_cx["db"]["beol_layers"]["M1"]["c_lat_a_ff_um"], 0.010)
+        self.assertAlmostEqual(r_cx["db"]["vias"]["VIA1"]["r_via_ohm"], 0.392 / (0.259 ** 2), delta=0.2)
+
+        # 3. Quantus .ict with nested sub_conductor, explicit height, rho_values & area_resistance
+        ict_sample = "\n".join([
+            'dielectric "FOX" { height 0.0 thickness 0.35 dielectric_constant 3.9 }',
+            'conductor "poly" { height 0.35 thickness 0.10 resistivity 15.0 temp_tc1 0.0018 sub_conductor "G_IO" { cf_values 0.01 0.02 } }',
+            'dielectric "ILD" { height 0.45 thickness 0.20 dielectric_constant 3.5 }',
+            'conductor "metal1" { height 0.65 thickness 0.15 min_width 0.07 min_spacing 0.07 rho rho_values 0.036 0.033 0.030 temp_tc1 0.0024 }',
+            'dielectric "IMD1" { height 0.80 thickness 0.18 dielectric_constant 3.0 }',
+            'conductor "metal2" { height 0.98 thickness 0.16 min_width 0.07 min_spacing 0.07 rho rho_values 0.032 0.030 0.028 temp_tc1 0.0022 }',
+            'via "VIA1" { top_layer "metal2" bottom_layer "metal1" area_resistance 11.5 0.0049 temp_tc1 0.0008 }',
+        ])
+        r_ict = scan_pdk_parasitic_sources(inline_files={"node45.ict": ict_sample}, pdk_id="45nm")
+        self.assertEqual(r_ict["route"], "HYBRID_CALIBRATION")
+        self.assertAlmostEqual(r_ict["db"]["beol_layers"]["M1"]["r_sq_ohm"], 0.033 / 0.15, delta=0.01)
+        self.assertAlmostEqual(r_ict["db"]["vias"]["VIA1"]["r_via_ohm"], 11.5, places=2)
+        self.assertGreater(
+            r_ict["db"]["beol_layers"]["M1"]["c_area_ff_um2"],
+            r_ict["db"]["beol_layers"]["M2"]["c_area_ff_um2"],
+        )
+
+        # 4. Spectre multi= multiplier + subckt ends boundary isolation + METAL1/VIA12 layermap aliases
+        spectre_tb = "\n".join([
+            "simulator lang=spectre",
+            "parameters W=2u L=1u",
+            "subckt AMP2 AVDD AVSS VINP VINN VOUT",
+            "  M1 (VOUT VINP AVSS AVSS) nch_mac l=L w=W*2 multi=1 nf=1",
+            "  M2 (VOUT VBP AVDD AVDD) pch_mac l=L w=3.5u multi=4 nf=1",
+            "ends AMP2",
+            "I0 (AVDD AVSS VINP VINN VOUT) AMP2",
+            "V0 (AVDD 0) vsource dc=1.8",
+        ])
+        parsed_sp = parse_arbitrary_spice_netlist(spectre_tb, db=r_as["db"])
+        self.assertEqual(parsed_sp["subckt"], "AMP2")
+        self.assertEqual(len(parsed_sp["devices"]), 2)  # stops cleanly at ends!
+        m1 = next(d for d in parsed_sp["devices"] if d["name"] == "M1")
+        m2 = next(d for d in parsed_sp["devices"] if d["name"] == "M2")
+        self.assertAlmostEqual(m1["w_um"], 4.0, places=2)
+        self.assertAlmostEqual(m2["w_um"], 14.0, places=2)  # 3.5u * multi=4!
+
+        prof = {"gds_layer_map": {"16:0": "METAL1", "17:0": "VIA12", "13:0": "POLY1", "15:0": "CONT"}}
+        self.assertEqual(_layer_pair_from_profile(prof, "M1", (0, 0)), (16, 0))
+        self.assertEqual(_layer_pair_from_profile(prof, "VIA1", (0, 0)), (17, 0))
+        self.assertEqual(_layer_pair_from_profile(prof, "PO", (0, 0)), (13, 0))
+
     def test_16_repro_scripts_and_standalone_snapshot(self):
         for script in (CASE1_DIR / "run_case1_repro.py", CASE2_DIR / "run_case2_repro.py"):
             r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=15)

@@ -1812,8 +1812,10 @@
               <option value="demo_180nm_readable_full">示例 B · 180nm 全可读规则表（6/6 域 → 路径 1 直读解析）</option>
               <option value="demo_180nm_emx_proc">示例 C · 180nm 明文 EMX .proc（width 表 + dtemp 温漂 → 路径 2）</option>
               <option value="demo_180nm_ircx_rcmax">示例 D · 180nm 明文 .ircx（rcworst 角 + TC1 → 路径 2）</option>
-              <option value="demo_28nm_encrypted_testkey">示例 E · 28nm 加密 .nxtgrd/.xrc（不可读 → 路径 3 Test-Key）</option>
-              <option value="demo_12nm_partial_hide_itf">示例 F · 12nm 半加密 ITF (#beginHide / use_encryption → 路径 3)</option>
+              <option value="demo_180nm_assura_pair">示例 E · 180nm Assura procfile+p2lvsfile（经典 1P6M → 路径 2）</option>
+              <option value="demo_180nm_calibre_xrc">示例 F · 180nm Calibre xRC rules（2D场解电容/温漂 → 路径 2）</option>
+              <option value="demo_28nm_encrypted_testkey">示例 G · 28nm 加密 .nxtgrd/.xrc（不可读 → 路径 3 Test-Key）</option>
+              <option value="demo_12nm_partial_hide_itf">示例 H · 12nm 半加密 ITF (#beginHide / use_encryption → 路径 3)</option>
               <option value="custom_input">自定义 · 手动指定 EMX .proc / 规则文件 / 本地目录或选文件导入</option>
             </select>
             <button class="btn btn-green" style="padding:3px 10px;font-size:11px;" onclick="runV2ScanSources()">🔍 扫描解析</button>
@@ -1822,14 +1824,14 @@
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;color:#93c5fd;font-weight:700;">
               <span>🧲 手动指定 EMX .proc / 规则文件 / LayerMap（防多套金属栈串台）</span>
               <label class="btn" style="padding:1px 7px;font-size:10px;border-color:#38bdf8;color:#bae6fd;cursor:pointer;margin:0;">
-                📂 本地选文件(.proc/.itf/.ircx/.map/.s2p)
-                <input type="file" id="v2LocalFilePicker" multiple accept=".proc,.itf,.ircx,.ict,.map,.layermap,.s2p,.s3p,.tbl,.txt" style="display:none;" onchange="onV2LocalFilesPicked(this)" />
+                📂 本地选文件(.proc/.itf/.ircx/rules/procfile/.map/.s2p)
+                <input type="file" id="v2LocalFilePicker" multiple style="display:none;" onchange="onV2LocalFilesPicked(this)" />
               </label>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
               <input type="text" id="v2EmxProcInput" placeholder="主 EMX .proc 路径（明文直读 / 加密自动绑标定脚本）" style="font-size:10px;padding:3px 6px;" />
               <input type="text" id="v2EmxProc2Input" placeholder="可选：第二角 EMX .proc（如 RCMAX）" style="font-size:10px;padding:3px 6px;" />
-              <input type="text" id="v2RuleFileInput" placeholder="可选：单份 .itf / .ircx / .ict 规则文件路径" style="font-size:10px;padding:3px 6px;" />
+              <input type="text" id="v2RuleFileInput" placeholder="可选：单份 .itf/.ircx/.ict/procfile/rules 路径" style="font-size:10px;padding:3px 6px;" />
               <input type="text" id="v2LayermapInput" placeholder="可选：目标 PDK .map / .layermap 路径" style="font-size:10px;padding:3px 6px;" />
             </div>
             <div id="v2PickedFilesHint" style="margin-top:3px;color:#86efac;font-size:9.8px;"></div>
@@ -2199,6 +2201,24 @@ function offlineRoute(method, url, body) {
         next_action: "已从 .ircx 解析 83% 物理域（含显式高度/厚度与 TC1/TC2）；缺项 [device_local] 用 Test-Key 补齐。",
         criteria_checks: { encryption_free_count: 1, encrypted_or_binary_count: 0, permission_denied_count: 0, recognized_formats: ["IRCX"], coverage_pct: 83.3, covered_domains: ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r"], missing_domains: ["device_local"], parse_confidence: 0.96 },
         db: { meta: { pdk_id: "180nm", corner: "RCMAX", route_taken: "HYBRID_CALIBRATION", coverage_pct: 83.3, frozen_sha256: "offline_ircx_rcw" } },
+      };
+    }
+    if (preset === "demo_180nm_assura_pair") {
+      return {
+        ok: true, pdk_id: "180nm", corner: "TYPICAL", route: "HYBRID_CALIBRATION",
+        route_label: "路径 2 · Assura procfile+p2lvsfile 直读 -> 混合标定（经典 180nm 栈/方块电阻/温漂/通孔直读）",
+        next_action: "已配对解析 procfile + p2lvsfile 覆盖 83% 物理域（含 M1..M6 厚度/最小线宽/TC1/VIA1..VIA5）；缺项 [device_local] 用 Test-Key 补齐。",
+        criteria_checks: { encryption_free_count: 2, encrypted_or_binary_count: 0, permission_denied_count: 0, recognized_formats: ["ASSURA_P2LVS", "ASSURA_PROCFILE"], coverage_pct: 83.3, covered_domains: ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r"], missing_domains: ["device_local"], parse_confidence: 0.96 },
+        db: { meta: { pdk_id: "180nm", corner: "TYPICAL", route_taken: "HYBRID_CALIBRATION", coverage_pct: 83.3, frozen_sha256: "offline_assura_180" } },
+      };
+    }
+    if (preset === "demo_180nm_calibre_xrc") {
+      return {
+        ok: true, pdk_id: "180nm", corner: "TYPICAL", route: "HYBRID_CALIBRATION",
+        route_label: "路径 2 · Calibre xRC rules 直读 -> 混合标定（直接读取 2D 场解面积/交叠/边缘/侧耦合电容）",
+        next_action: "已从 Calibre xRC rules 直接提取 83% 物理域（含实测标定 C_area/C_ov/C_fringe/C_lat 与 TC1/TC2）；缺项 [device_local] 用 Test-Key 补齐。",
+        criteria_checks: { encryption_free_count: 1, encrypted_or_binary_count: 0, permission_denied_count: 0, recognized_formats: ["CALIBRE_XRC_RULES"], coverage_pct: 83.3, covered_domains: ["beol_r_sq", "beol_c_area_fringe", "beol_c_lateral", "beol_c_overlap", "via_r"], missing_domains: ["device_local"], parse_confidence: 0.96 },
+        db: { meta: { pdk_id: "180nm", corner: "TYPICAL", route_taken: "HYBRID_CALIBRATION", coverage_pct: 83.3, frozen_sha256: "offline_calxrc_180" } },
       };
     }
     if (preset === "demo_12nm_partial_hide_itf") {

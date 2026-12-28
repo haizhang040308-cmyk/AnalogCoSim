@@ -60,6 +60,9 @@ from backend.pdk_rules_engine import (
     run_selectable_audit,
 )
 from backend.pdk_parasitic_db import (
+    DEMO_ASSURA_P2LVS_180NM,
+    DEMO_ASSURA_PROCFILE_180NM,
+    DEMO_CALIBRE_XRC_RULES_180NM,
     DEMO_EMX_PROC_180NM,
     DEMO_IRCX_180NM,
     DEMO_ITF_180NM,
@@ -1757,6 +1760,15 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                         pdk_id = "180nm"
                         corner = "RCMAX"
                         inline_files = {"stack_180nm_rcworst.ircx": DEMO_IRCX_180NM}
+                    elif preset == "demo_180nm_assura_pair":
+                        pdk_id = "180nm"
+                        inline_files = {
+                            "procfile": DEMO_ASSURA_PROCFILE_180NM,
+                            "p2lvsfile": DEMO_ASSURA_P2LVS_180NM,
+                        }
+                    elif preset == "demo_180nm_calibre_xrc":
+                        pdk_id = "180nm"
+                        inline_files = {"rules": DEMO_CALIBRE_XRC_RULES_180NM}
                     elif preset == "demo_12nm_partial_hide_itf":
                         pdk_id = "12nm"
                         inline_files = {
