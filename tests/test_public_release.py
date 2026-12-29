@@ -1008,8 +1008,8 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
         from backend.acs_mcp_server import SERVER_INFO
         from backend.pdk_parasitic_db import build_default_unified_db, predict_circuit_from_unified_db
 
-        # 1. MCP version bumped to 2.3.1
-        self.assertEqual(SERVER_INFO["version"], "2.3.1")
+        # 1. MCP version bumped to 2.4.0
+        self.assertEqual(SERVER_INFO["version"], "2.4.0")
 
         # 2. Assistant knows V2.3.1 7-parser / EMX / 180nm closed-loop and routes straight to v2db tab
         ans = answer_platform_question(
@@ -1096,6 +1096,65 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
         self.assertEqual(inv_ok["corner_mismatch_warning"], "")
         inv_warn = invert_unified_db_from_spf(spf_rcw, pdk_id="180nm", corner="TYPICAL", spf_filename="blk_rcworst.spf")
         self.assertIn("RCMAX", inv_warn["corner_mismatch_warning"])
+
+    def test_20_v24_unified_physics_gbw_em_8zone_showcase(self):
+        from backend.platform_assistant import answer_platform_question
+
+        # 1. Run 6-case V2.4.0 showcase end-to-end
+        r_sc = subprocess.run(
+            [sys.executable, str(ROOT / "examples" / "run_v24_showcase.py"), "--json"],
+            capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(r_sc.returncode, 0, r_sc.stderr)
+        sc = json.loads(r_sc.stdout)
+        self.assertEqual(sc["version"], "2.4.0")
+        self.assertTrue(sc["case2_28nm_pushpull_ytree_and_towers"]["has_r_ytrunk_in_scs"])
+        self.assertGreater(sc["case2_28nm_pushpull_ytree_and_towers"]["ytree_split_nets"][0]["dc_ir_saved_mv_per_branch"], 100.0)
+        self.assertEqual(sc["case3_12nm_gbw_tau_advisor"]["low_rdrv_5ohm_cmos"]["best"]["scheme"], "ALL_DG")
+        self.assertEqual(sc["case3_12nm_gbw_tau_advisor"]["mid_rdrv_28ohm_cmos"]["best"]["scheme"], "PM_DG_NM_SG")
+        self.assertEqual(sc["case3_12nm_gbw_tau_advisor"]["high_rdrv_120ohm_cmos"]["best"]["scheme"], "ALL_SG")
+        self.assertTrue(sc["case4_12nm_continuous_solver_audit"]["pass_continuity"])
+        self.assertLess(sc["case4_12nm_continuous_solver_audit"]["boundary_132_134_rd_cont_pct"], 2.0)
+        self.assertGreater(sc["case4_12nm_continuous_solver_audit"]["boundary_132_134_rd_disc_pct"], 10.0)
+        self.assertEqual(sc["case5_12nm_em_irdrop_cap_tradeoff"]["m3_narrow_22ma"]["status"], "FAIL")
+        self.assertEqual(sc["case5_12nm_em_irdrop_cap_tradeoff"]["top_metal_22ma"]["status"], "PASS")
+        self.assertEqual(sc["case6_8zone_testkey_loo_4temp"]["coupon_zones"], 8)
+        self.assertAlmostEqual(sc["case6_8zone_testkey_loo_4temp"]["m1_3width_ols_r2"], 1.0, places=3)
+        self.assertTrue(sc["case6_8zone_testkey_loo_4temp"]["loo_verification_180nm"]["loo"]["anti_peek_verified"])
+
+        # 2. Assistant understands V2.4.0 Y-tree / GBW advisor / continuous solver & routes to v2db
+        ans = answer_platform_question(
+            "V2.4.0 的推挽 Y 树分流、GBW 顾问和 continuous 连续优化器模式怎么用？",
+            {}, {}, {"drifts": [], "gate_status": {"blocks": {}}, "briefing": {}},
+        )
+        self.assertIn("V24_UNIFIED_PHYSICS_ADVISOR", {h["code"] for h in ans["knowledge_hits"]})
+        self.assertEqual((ans["proposed_actions"][0].get("params") or {}).get("presim_tab"), "v2db")
+
+        # 3. Live HTTP server V2.4.0 endpoints
+        tmp_dir = pathlib.Path(tempfile.mkdtemp(prefix="acs_v24_http_"))
+        try:
+            st_copy = tmp_dir / "state.json"
+            shutil.copy2(ROOT / "data" / "v19_project_state.json", st_copy)
+            srv = create_server("127.0.0.1", 0, state_path=st_copy, web_dir=ROOT / "web", servers_path=ROOT / "data" / "servers_config.json")
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                base = f"http://127.0.0.1:{port}"
+                c1, g1 = _http_json(base + "/api/pdk/v2/gbw_advise", method="POST", payload={"pdk_id": "12nm", "r_drv_ohm": 28})
+                self.assertEqual(c1, 200)
+                self.assertEqual(g1["best_candidate"]["scheme"], "PM_DG_NM_SG")
+                c2, e1 = _http_json(base + "/api/pdk/v2/em_audit", method="POST", payload={"pdk_id": "12nm", "layer": "M3", "i_dc_ma": 22, "width_um": 0.88})
+                self.assertEqual(c2, 200)
+                self.assertEqual(e1["status"], "FAIL")
+                c3, ct = _http_json(base + "/api/pdk/v2/continuity", method="POST", payload={"pdk_id": "12nm"})
+                self.assertEqual(c3, 200)
+                self.assertTrue(ct["pass_continuity"])
+            finally:
+                srv.shutdown()
+                srv.server_close()
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":

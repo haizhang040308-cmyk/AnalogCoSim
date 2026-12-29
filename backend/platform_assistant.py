@@ -163,10 +163,16 @@ KNOWLEDGE_BASE: Dict[str, Dict[str, str]] = {
         "advice": "在「🔌 连接服务器」页保持勾选「🛡️ 安全干跑预览 (Dry-Run)」点击按钮 ④ 即可先审查完整脚本，确认无误再取消勾选实跑。",
     },
     "PDK_V2_THREE_PATH_TESTKEY": {
-        "title": "V2.3.1 三路自适应 PDK 建库 + 7 类原生规则直读 + 6 合 1 正交 Test-Key + 5 角温漂预测",
-        "meaning": "先按「是否加密（含 #beginHide / use_encryption 半加密拦截）/ 文件格式 / 6 域覆盖率 / 可解释性」自动分流为：① 完全可读直读解析、② 部分可读混合标定、③ 加密/不可读走 6 合 1 正交 Test-Key（1 次 Calibre xRC 或 StarRC PEX 解耦纯工艺基底）。现已原生直读 7 类规则文件：ITF、iRCX、EMX .proc（支持手动指定主/副角 .proc 与 .s2p 锚定）、Quantus .ict、Assura procfile+p2lvsfile、Calibre xRC rules（直读 2D 场解电容与 TC1/TC2）及 RC 表，并支持绑定目标 PDK .layermap；预测端支持 5 个 BEOL 工艺角（TYPICAL/CMAX/CMIN/RCMAX/RCMIN）× 温度漂移（tc1/tc2 + model acs_r_tnom25 resistor tnom=25）、Planar/FinFET CPE 防双计、串联共扩散拼管识别、电源绑死 Dummy 跳过与 Spectre multi= 倍率解析，生成网表已在真实 Spectre 25.1 验证零报错直接可跑。",
-        "impact": "彻底将纯工艺物理参数（Φ_PDK）与具体电路布线几何（G_Layout）解耦；在 180nm 真实 Calibre xRC R+C+CC 闭环中，零版图输入的运放（AMP_2ND）在 6 组负载×温度（10/50/200 fF × 25/110 °C）Spectre APS conservative 下 f_-3dB 误差压至 -0.34% ~ -0.01%、GBW 误差 -0.89% ~ -0.49%（传统纯前仿虚高 +5% ~ +10%）。",
-        "advice": "点下方卡片直达「🏗️ 新工艺建库 & 任意电路预测 (推荐 · Test-Key)」，可选择 8 组内置工艺规则示例或手动指定本地/服务器 .proc / rules / procfile / .layermap 立即体验。",
+        "title": "V2.4.0 单路径统一物理模型 + 三路自适应建库 + 8 区正交 Test-Key + Y 树分流与 GBW/EM 顾问",
+        "meaning": "先按「是否加密（含 #beginHide / use_encryption 半加密拦截）/ 文件格式 / 6 域覆盖率 / 可解释性」自动分流并原生识别 7 类规则文件（ITF、iRCX、EMX .proc、Quantus .ict、Assura procfile+p2lvsfile、Calibre xRC rules 及 RC 表），支持多工艺角同载分角实读（零二次放大）；加密节点生成升级版 8 区正交 Test-Key（新增 3 线宽 Kelvin OLS R²、非标准 2×L_min/减鳍双线性缩放、MOM 零双计引线去嵌）并附带 LOO 留一法防偷看校验。V2.4.0 新增单路径无分段代数公式、C∞ 连续优化器平滑模式（消除 N=132→134 整数干线阶跃悬崖）、推挽互补 Y 树纯 AC 输出干线分流（28 mA 免除 246 mV 虚假 DC 压降）、4 类混合温漂 TCR、0 mW 额外功耗 GBW τ_Σ 选型顾问与 110°C EM↔IR压降↔电容联动红线。",
+        "impact": "彻底将纯工艺物理参数（Φ_PDK）与具体电路布线几何（G_Layout）解耦；在 180nm 真实 Calibre xRC R+C+CC 闭环中，零版图运放 6 组负载×温度 f_-3dB 误差 -0.34% ~ -0.01%、GBW 误差 -0.89% ~ -0.49%；并可直接为梯度/夹逼自动寻优器与大电流推挽驱动级提供无跳变、无假压降的宽带物理模型。",
+        "advice": "点下方卡片直达「🏗️ 新工艺建库 & 任意电路预测 (V2.4)」，即可体验双角同载建库、推挽 Y 树分流、GBW τ_Σ 选型顾问、110°C EM↔电容红线与 169 点连续性扫参。",
+    },
+    "V24_UNIFIED_PHYSICS_ADVISOR": {
+        "title": "V2.4.0 新增：推挽 Y 树分流 / 0mW GBW τ_Σ 顾问 / 110°C EM↔电容红线 / C∞ 连续优化器模式",
+        "meaning": "① 推挽互补输出自动拆出纯 AC 共享干线（R_ytrunk，净直流 0 mA），彻底解决大电流驱动核把共享干线误串在直流支路导致的假 V_DS 坍塌；② GBW 顾问在锁死总宽长比（0 mW 额外功耗）下，依据前级驱动内阻 R_drv 自动在 ALL_DG / PM_DG_NM_SG / ALL_SG 间找到最小 τ_Σ 几何方案；③ EM 顾问核算 110°C 载流裕度并同步给出加宽后的 IR 压降收益与 ΔC_gnd 电容代价；④ continuous_solver_mode 用软连续松弛消除整数分栏在 N=132→134 处的 17% 阶跃悬崖。",
+        "impact": "打通「零版图寄生预估」与「自动梯度优化 / 高速大电流流片设计」之间的最后一道物理障碍。",
+        "advice": "打开「⚡ 前仿试算台 → 🏗️ 新工艺建库 (V2.4)」拉到页面底部即可直接运行三大 V2.4.0 物理工具箱，或命令行运行 python examples/run_v24_showcase.py 一键复现 6 大工程实例。",
     },
     "SILICON_180NM_CLOSED_LOOP": {
         "title": "180nm 实测闭环与「为什么不能拿功能电路直接跨模块反提」",
@@ -213,7 +219,8 @@ def _match_knowledge_hits(question: str, ui_context: Dict[str, Any]) -> List[Dic
         (["基底", "标定", "母模", "零样本", "泛化", "跨电路", "古法", "LPE=0", "BFS", "CTLE", "TIA", "CASCODE", "T4", "T5", "盲测", "CHERRY", "AUTO_SPAN", "自动线长"], "PDK_BASIS_ZERO_SHOT"),
         (["2.5D", "电感", "并回", "主画布", "开槽", "PGS", "峰化", "T-COIL", "TCOIL", "八角"], "INDUCTOR_25D_APPLET"),
         (["DEV/SHM", "SHM", "NUTBIN", "AHDLLIBDIR", "ALTERGROUP", "4工艺角", "四工艺角", "并发加速", "多角加速"], "FAST_4CORNER_SIGNOFF"),
-        (["三路", "TEST-KEY", "TESTKEY", "测试结构", "正交", "ITF", "ICT", "IRCX", "ASSURA", "PROCFILE", "P2LVS", "EMX", ".PROC", "LAYERMAP", "温漂", "TC1", "RCMAX", "工艺角", "加密", "BEGINHIDE", "混合标定", "精度验证", "串联", "共扩散", "DUMMY", "0个参数", "0 参数", "任意网表", "CALIBRE XRC", "XRC", "新工艺建库"], "PDK_V2_THREE_PATH_TESTKEY"),
+        (["三路", "TEST-KEY", "TESTKEY", "测试结构", "正交", "ITF", "ICT", "IRCX", "ASSURA", "PROCFILE", "P2LVS", "EMX", ".PROC", "LAYERMAP", "温漂", "TC1", "RCMAX", "工艺角", "加密", "BEGINHIDE", "混合标定", "精度验证", "串联", "共扩散", "DUMMY", "0个参数", "0 参数", "任意网表", "CALIBRE XRC", "XRC", "新工艺建库", "8区", "LOO"], "PDK_V2_THREE_PATH_TESTKEY"),
+        (["Y树", "Y-TREE", "推挽", "GBW顾问", "TAU_SUM", "PM_DG", "单端栅", "连续优化", "CONTINUOUS", "132", "EM红线", "电迁移", "多电源塔", "R_FLOOR", "MOM零双计", "V2.4"], "V24_UNIFIED_PHYSICS_ADVISOR"),
         (["180NM", "421%", "421.3", "布线混叠", "布线污染", "跨模块反提", "比较器", "AMP_2ND", "闭环实测"], "SILICON_180NM_CLOSED_LOOP"),
     ]
     if not hits:
@@ -567,13 +574,13 @@ def answer_platform_question(
             },
         })
 
-    if any(k in q_low for k in ("test-key", "testkey", "新工艺建库", "三路", "emx", ".proc", "assura", "procfile", "xrc", "ircx", "ict", "温漂", "工艺角", "421", "布线混叠", "布线污染", "任意网表", "闭环")):
+    if any(k in q_low for k in ("test-key", "testkey", "新工艺建库", "三路", "emx", ".proc", "assura", "procfile", "xrc", "ircx", "ict", "温漂", "工艺角", "421", "布线混叠", "布线污染", "任意网表", "闭环", "y树", "y-tree", "推挽", "gbw顾问", "tau_sum", "连续优化", "em红线", "多电源塔", "v2.4", "8区")):
         proposed_actions = [a for a in proposed_actions if (a.get("params") or {}).get("presim_tab") != "v2db"]
         proposed_actions.insert(0, {
             "action_id": "nav_presim_v2db",
             "type": "ui_navigate",
             "risk": "READ_ONLY",
-            "label": "🏗️ 直达「V2.3.1 新工艺建库 & 任意电路预测 (EMX / 7类规则 / Test-Key)」",
+            "label": "🏗️ 直达「V2.4.0 新工艺建库 / Y树分流 / GBW·EM 顾问 / 8区 Test-Key」",
             "params": {"modal": "presim", "presim_tab": "v2db"},
         })
 

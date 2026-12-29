@@ -71,12 +71,16 @@ from backend.pdk_parasitic_db import (
     DEMO_SPECTRE_FINFET_INV_TIA_12NM,
     DEMO_SPICE_CURRENT_REUSE_180NM,
     DEMO_VERIFY_GEOMETRIES_180NM,
+    audit_continuity_and_zero_branch,
+    audit_em_and_irdrop_110c,
     build_default_unified_db,
     derive_db_at_corner,
+    eval_multitower_vbus_r,
     generate_orthogonal_testkey_coupon,
     invert_unified_db_from_spf,
     normalize_beol_corner,
     predict_circuit_from_unified_db,
+    recommend_gbw_optimal_geometry,
     scan_pdk_parasitic_sources,
     synthesize_demo_testkey_spf,
     synthesize_demo_verify_spf,
@@ -1893,6 +1897,17 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                         ),
                         "demo_28nm_ch": DEMO_SPECTRE_DIFF_AMP_28NM,
                         "demo_12nm_inv_tia": DEMO_SPECTRE_FINFET_INV_TIA_12NM,
+                        "demo_28nm_pushpull_28ma": (
+                            "// 28nm 28mA Complementary Push-Pull Driver (K=3 Y-Tree AC Trunk Split + Zero-Double-Count MOM)\n"
+                            "simulator lang=spectre\n"
+                            "subckt DRV_PUSHPULL_28MA (VDD VSS INP INN OUTP OUTN)\n"
+                            "  MN_P (OUTP INP VSS VSS) nch_lvt w=249.6u l=0.03u nf=312\n"
+                            "  MP_P (OUTP INP VDD VDD) pch_lvt w=249.6u l=0.03u nf=312\n"
+                            "  MN_N (OUTN INN VSS VSS) nch_lvt w=249.6u l=0.03u nf=312\n"
+                            "  MP_N (OUTN INN VDD VDD) pch_lvt w=249.6u l=0.03u nf=312\n"
+                            "  C_AC_P (OUTP VDD) cap_mom c=420f\n"
+                            "ends DRV_PUSHPULL_28MA\n"
+                        ),
                     }
                     spice_txt = str(body.get("spice_netlist") or preset_map.get(n_preset) or DEMO_SPICE_CURRENT_REUSE_180NM)
                     geoms = body.get("layout_geometries") or DEMO_VERIFY_GEOMETRIES_180NM
@@ -1902,11 +1917,67 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                     double_gate = bool(body.get("double_gate", True))
                     apply_cpe_dedup = bool(body.get("apply_cpe_dedup", True))
                     include_ind = bool(body.get("include_inductance", True))
+                    dg_frac = body.get("double_gate_frac")
                     res = predict_circuit_from_unified_db(
                         db=db, mode=mode, spice_netlist=spice_txt,
                         layout_geometries=geoms, floorplan_state=fp_state,
                         corner=corner, temp_c=temp_c, double_gate=double_gate,
                         apply_cpe_dedup=apply_cpe_dedup, include_inductance=include_ind,
+                        double_gate_frac=float(dg_frac) if dg_frac is not None else None,
+                        continuous_solver_mode=bool(body.get("continuous_solver_mode", False)),
+                        i_branch_ma=float(body.get("i_branch_ma", 0.0)),
+                        enable_ytree_split=bool(body.get("enable_ytree_split", True)),
+                        n_power_towers=int(body.get("n_power_towers", 1)),
+                    )
+                    self._send_json(res)
+                    return
+
+                if path == "/api/pdk/v2/gbw_advise":
+                    pid = str(body.get("pdk_id") or "").strip()
+                    db = build_default_unified_db(pid, str(body.get("corner") or "RCMAX")) if pid else (body.get("db") or getattr(store, "_unified_pdk_db", None) or build_default_unified_db("12nm", "RCMAX"))
+                    res = recommend_gbw_optimal_geometry(
+                        db=db,
+                        n_fingers_per_dev=int(body.get("n_fingers_per_dev", 96)),
+                        wf_um=float(body.get("wf_um", 0.4)),
+                        r_drv_ohm=float(body.get("r_drv_ohm", 28.0)),
+                        r_load_ohm=float(body.get("r_load_ohm", 55.0)),
+                        av_mag=float(body.get("av_mag", 2.2)),
+                        i_branch_ma=float(body.get("i_branch_ma", 10.0)),
+                        topology=str(body.get("topology") or "cmos_comp"),
+                        temp_c=float(body.get("temp_c", 110.0)),
+                        corner=str(body.get("corner") or "").strip() or None,
+                    )
+                    self._send_json(res)
+                    return
+
+                if path == "/api/pdk/v2/em_audit":
+                    pid = str(body.get("pdk_id") or "").strip()
+                    db = build_default_unified_db(pid, str(body.get("corner") or "RCMAX")) if pid else (body.get("db") or getattr(store, "_unified_pdk_db", None) or build_default_unified_db("12nm", "RCMAX"))
+                    t_c = float(body.get("temp_c", 110.0))
+                    res = audit_em_and_irdrop_110c(
+                        db=db,
+                        i_dc_ma=float(body.get("i_dc_ma", 22.0)),
+                        width_um=float(body.get("width_um", 0.88)),
+                        layer=str(body.get("layer") or "M3"),
+                        length_um=float(body.get("length_um", 30.0)),
+                        temp_c=t_c,
+                        safety_factor=float(body.get("safety_factor", 1.5)),
+                        corner=str(body.get("corner") or "").strip() or None,
+                    )
+                    res["towers_sweep"] = [eval_multitower_vbus_r(db, n_towers=nt, temp_c=t_c) for nt in (1, 2, 3, 4, 8)]
+                    self._send_json(res)
+                    return
+
+                if path == "/api/pdk/v2/continuity":
+                    pid = str(body.get("pdk_id") or "").strip()
+                    db = build_default_unified_db(pid, str(body.get("corner") or "RCMAX")) if pid else (body.get("db") or getattr(store, "_unified_pdk_db", None) or build_default_unified_db("12nm", "RCMAX"))
+                    res = audit_continuity_and_zero_branch(
+                        db=db,
+                        n_start=int(body.get("n_start", 24)),
+                        n_stop=int(body.get("n_stop", 360)),
+                        n_step=int(body.get("n_step", 2)),
+                        wf_um=float(body.get("wf_um", 0.4)),
+                        temp_c=float(body.get("temp_c", 110.0)),
                     )
                     self._send_json(res)
                     return

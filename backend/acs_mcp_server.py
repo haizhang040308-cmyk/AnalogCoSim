@@ -35,10 +35,13 @@ from backend.bus_supervisor import (
 from backend.pdk_manager import PROFILES_DIR, load_pdk_profile
 from backend.pdk_parasitic_db import (
     DEMO_VERIFY_GEOMETRIES_180NM,
+    audit_continuity_and_zero_branch,
+    audit_em_and_irdrop_110c,
     build_default_unified_db,
     generate_orthogonal_testkey_coupon,
     invert_unified_db_from_spf,
     predict_circuit_from_unified_db,
+    recommend_gbw_optimal_geometry,
     scan_pdk_parasitic_sources,
     synthesize_demo_testkey_spf,
     synthesize_demo_verify_spf,
@@ -59,7 +62,7 @@ from backend.signoff_manager import parse_gds_bytes_to_colayout_state
 
 SERVER_INFO = {
     "name": "analogcosim-mcp",
-    "version": "2.3.1",
+    "version": "2.4.0",
 }
 PROTOCOL_VERSION = "2024-11-05"
 
@@ -230,6 +233,12 @@ TOOL_SPECS: List[Dict[str, Any]] = [
                 "predict_mode": {"type": "string", "enum": ["SCHEMATIC_ONLY", "FLOORPLAN_PREROUTE", "LAYOUT_GEOMETRY_FAST_CALC"], "default": "SCHEMATIC_ONLY"},
                 "spice_netlist": {"type": "string", "description": "Arbitrary SPICE/Spectre subcircuit netlist (Planar or FinFET nfin) for SCHEMATIC_ONLY prediction."},
                 "layout_geometries": {"type": "array", "description": "Optional per-net layout geometries for verification or Mode-3 fast calculation."},
+                "continuous_solver_mode": {"type": "boolean", "default": False, "description": "Enable V2.4.0 C^inf smooth relaxation (zero integer-K step cliffs)."},
+                "i_branch_ma": {"type": "number", "default": 0.0, "description": "DC branch current (mA) for auto K_trunk and Push-Pull Y-tree IR-drop audit."},
+                "double_gate_frac": {"type": "number", "description": "Optional continuous double-gate fraction f_dg in [0.0..1.0]."},
+                "run_gbw_advisor": {"type": "boolean", "default": False, "description": "Include V2.4.0 0 mW GBW tau_sum geometry recommendation."},
+                "run_em_audit": {"type": "boolean", "default": False, "description": "Include V2.4.0 110C EM / IR-Drop <-> capacitance guardrail."},
+                "run_continuity_audit": {"type": "boolean", "default": False, "description": "Include V2.4.0 169-point continuous_solver_mode audit."},
             },
         },
     },
@@ -440,14 +449,24 @@ def execute_mcp_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -> D
                 temp_c=temp_c,
                 double_gate=double_gate,
                 apply_cpe_dedup=apply_cpe_dedup,
+                double_gate_frac=float(args["double_gate_frac"]) if args.get("double_gate_frac") is not None else None,
+                continuous_solver_mode=bool(args.get("continuous_solver_mode", False)),
+                i_branch_ma=float(args.get("i_branch_ma", 0.0)),
             )
-        return {
+        out_v24: Dict[str, Any] = {
             "ok": True,
             "inversion": {k: v for k, v in inv.items() if k != "db"},
             "db_meta": db.get("meta"),
             "verification": ver_res,
             "prediction": pred_res,
         }
+        if bool(args.get("run_gbw_advisor", False)):
+            out_v24["gbw_advisor"] = recommend_gbw_optimal_geometry(db, corner=str(args.get("predict_corner") or corner), temp_c=temp_c)
+        if bool(args.get("run_em_audit", False)):
+            out_v24["em_audit"] = audit_em_and_irdrop_110c(db, i_dc_ma=max(float(args.get("i_branch_ma", 22.0)), 1.0), width_um=0.88, corner=str(args.get("predict_corner") or corner), temp_c=temp_c)
+        if bool(args.get("run_continuity_audit", False)):
+            out_v24["continuity_audit"] = audit_continuity_and_zero_branch(db, temp_c=temp_c)
+        return out_v24
 
     raise ValueError(f"Unknown MCP tool: {name}")
 

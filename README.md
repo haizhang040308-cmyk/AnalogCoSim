@@ -2,9 +2,9 @@
 
 # AnalogCoSim
 
-**English** | [中文主页](README-zh.md) | [📖 Full Illustrated User Manual (ZH · 13 Annotated Screenshots)](docs/USER_MANUAL_ZH.md) | [⚡ Live Pre-Sim Lab (GitHub Pages)](https://haizhang040308-cmyk.github.io/AnalogCoSim/) | [🚀 Zero-Install Cockpit Demo](https://haizhang040308-cmyk.github.io/AnalogCoSim/demo_snapshot.html) | [📰 Technical Case Study & Figures](docs/publicity/EP02_Article.md) | [📐 Design Decisions](docs/decisions.md) | [🛡️ Security](SECURITY.md)
+**English** | [中文主页](README-zh.md) | [⚡ Lightweight Edition (`AnalogCoSim-Lite`)](https://github.com/haizhang040308-cmyk/AnalogCoSim-Lite) | [📖 Full Illustrated User Manual (ZH · 13 Annotated Screenshots)](docs/USER_MANUAL_ZH.md) | [⚡ Live Pre-Sim Lab (GitHub Pages)](https://haizhang040308-cmyk.github.io/AnalogCoSim/) | [🚀 Zero-Install Cockpit Demo](https://haizhang040308-cmyk.github.io/AnalogCoSim/demo_snapshot.html) | [📰 Technical Case Study & Figures](docs/publicity/EP02_Article.md) | [📐 Design Decisions](docs/decisions.md) | [🛡️ Security](SECURITY.md)
 
-**Philosophy**: Great analog/RF silicon comes from the engineer's physical intuition and sense of mastery — not black-box automation anxiety. `AnalogCoSim` (**V2.3.1**) brings **post-layout parasitic foresight directly into pre-layout schematic design**, combining **three-path adaptive PDK parasitic DB construction (`DIRECT_PARSE / HYBRID / 6-in-1 Orthogonal Test-Key`) with 7 native plaintext rule parsers (`EMX .proc`, `Assura procfile+p2lvsfile`, `Calibre xRC rules`, `Quantus .ict`, `.ircx`, `.itf`, `RC Table`), 5-corner orthogonal BEOL + `tc1/tc2` temperature scaling, explicit EMX `.proc`/`.s2p`/LayerMap binding, mandatory split-`C_gnd/C_cpl/R` accuracy verification, and Spectre-verified 0-error 3-mode decoupled prediction**, alongside **pure-Python GDSII / StarRC X-ray ablation**, an **embedded 2.5D layered inductor applet with canvas merge**, **4-corner `/dev/shm + nutbin` APS conservative signoff templates**, and **engineer-scoped permissions + read-only 2-round fuse guardrails**. Built in **100% pure Python 3 stdlib** (zero `pip`/`npm` deps — runs even on air-gapped CentOS 7) and exposes **12 open MCP JSON-RPC 2.0 tools** compatible with Antigravity, Claude Code, Cursor, and DeepSeek Harness (`HarnessAMS`).
+**Philosophy**: Great analog/RF silicon comes from the engineer's physical intuition and sense of mastery — not black-box automation anxiety. `AnalogCoSim` (**V2.4.0**) brings **post-layout parasitic foresight directly into pre-layout schematic design**, combining **unified single-path algebraic physics (`continuous_solver_mode` zero-cliff relaxation, Push-Pull complementary Y-tree AC-only output trunk splitting, 4-class blended TCR, 0 mW GBW $\tau_\Sigma$ geometry advisor, `110 °C` EM ↔ IR-drop ↔ capacitance guardrail, and multi-tower power-bus floor-resistance saturation)** with **three-path adaptive PDK parasitic DB construction (`DIRECT_PARSE / HYBRID / 8-Zone Orthogonal Test-Key`) across 7 native plaintext rule parsers + automatic multi-corner native bucketing + LOO anti-peek accuracy verification**, alongside **pure-Python GDSII / StarRC X-ray ablation**, an **embedded 2.5D layered inductor applet with canvas merge**, **4-corner `/dev/shm + nutbin` APS conservative signoff templates**, and **engineer-scoped permissions + read-only 2-round fuse guardrails**. Built in **100% pure Python 3 stdlib** (zero `pip`/`npm` deps — runs even on air-gapped CentOS 7) and exposes **12 open MCP JSON-RPC 2.0 tools**.
 
 ---
 
@@ -38,15 +38,25 @@
 
 ---
 
-## 2. Two 100% Open Reproducible Benchmarks (Zero NDA · 130nm)
+## 2. Reproducible Zero-NDA Benchmarks & V2.4.0 Six-Case Showcase
 
 ```bash
+python3 examples/run_v24_showcase.py      # V2.4.0 6-case unified-physics showcase (180nm / 28nm / 12nm)
 python3 examples/case1_130nm_wideband_pex_ablation/run_case1_repro.py
 python3 examples/case2_supervisor_fake_postsim_fuse/run_case2_repro.py
-python3 scripts/verify_public_release.py  # Full 24-test suite + 12 MCP tools + 0-NDA leak gate
+python3 scripts/verify_public_release.py  # Full 26-test suite + 12 MCP tools + 0-NDA leak gate
 ```
 
-- **Case 1**: Pre-sim foresight predicts `MID_P` RCMAX `39.22 fF` / `7.80 GHz` vs real extracted `44.6 fF` / `7.75 GHz` (within `0.05 GHz`), auto-calibrates (`k_c_gnd=1.018, k_c_cpl=1.269`), isolates `95%` coupling dominance (`7.75 → 10.50 GHz` zero-power fix), and catches `1` real `SOFT_CONNECT_PWELL` ERC hazard.
-- **Case 2**: Catches 5 P0 fake-postsim/tolerance traps in Round 1, trips the **2-round fuse** (`2,760`-char briefing) in Round 2, signs off cleanly in Round 3 (`max_sv = 0.96329`), and synthesizes a `100 µm` GSGSG T-Coil (`BW: 25.2 → 62.5 GHz`).
+| # | Node / Circuit | V2.4.0 Unified-Physics Upgrade | Real Computed Result |
+|---|---|---|---|
+| **1** | `180nm` Folded-Cascode OTA | Dual-corner native parse (`typical/rules` + `rcworst/rules`) + `CMAX` + abutment | `TYPICAL` & `RCMAX` `NATIVE_RULE_FILE`; `CMAX` `R↓0.072 / C↑0.0384`; `STACK_MID` `[2.36..2.45] fF` |
+| **2** | `28nm` 28 mA Push-Pull Driver | Auto `K=3` Y-tree AC trunk split + multi-tower `R_floor + R_1/N` | `R_trunk(110°C)=4.394 Ω`, avoids **`246.09 mV/branch`** fake DC IR drop; `R_vbus`: `24.65 → 8.86 → 6.23 Ω` |
+| **3** | `12nm` High-Speed Stage | 0 mW GBW $\tau_\Sigma$ Geometry Advisor (`R_drv` sweep, CMOS vs CML) | `5 Ω → ALL_DG` (`79.83 GHz`); `28 Ω → PM_DG_NM_SG` (`+1.16%`); `120 Ω → ALL_SG` (`+7.80%`); `CML 45 Ω → ALL_SG` (`+5.20%`) |
+| **4** | `12nm` 169-pt Sweep (`N=24..360`) | Discrete integer-`K` cliff vs `continuous_solver_mode` ($C^\infty$) | `N=132→134`: discrete `17.22% / 12.17%` → continuous **`1.22% / 1.71%`** (`K_eff: 1.000→3.469`, `PASS`) |
+| **5** | `12nm` 22 mA High-Current Line | `110 °C` EM / IR-Drop ↔ Wire-Width ↔ `ΔC_gnd` guardrail | `M3 (0.88µm) FAIL 0.11× → W_rec=11.79µm (IR 469.9→35.1mV, +9.00fF)`; `M8 (2.5µm) PASS 1.59× (8.3mV)` |
+| **6** | `12nm/180nm` 8-Zone Test-Key | 3-width OLS ($R^2$) + `2×L`/fin scaling + MOM 0-DC + LOO + 4-temp | `36` params, M1 OLS **`R²=1.0`**, `MOM c_area_extra=0.0`, LOO `4.37%/4.4%`; functional SPF triggers **`HIGH`** risk |
+
+- **Case 1 (130nm)**: Pre-sim foresight predicts `MID_P` RCMAX `39.22 fF` / `7.80 GHz` vs real extracted `44.6 fF` / `7.75 GHz` (within `0.05 GHz`), auto-calibrates (`k_c_gnd=1.018, k_c_cpl=1.269`), isolates `95%` coupling dominance (`7.75 → 10.50 GHz` zero-power fix), and catches `1` real `SOFT_CONNECT_PWELL` ERC hazard.
+- **Case 2 (130nm)**: Catches 5 P0 fake-postsim/tolerance traps in Round 1, trips the **2-round fuse** (`2,760`-char briefing) in Round 2, signs off cleanly in Round 3 (`max_sv = 0.96329`), and synthesizes a `100 µm` GSGSG T-Coil (`BW: 25.2 → 62.5 GHz`).
 
 License: [MIT](LICENSE)

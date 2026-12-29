@@ -1901,13 +1901,16 @@
               <option value="110">110°C</option>
               <option value="125">125°C</option>
             </select>
+            <label style="display:flex;align-items:center;gap:3px;cursor:pointer;">I_br<input type="number" id="v2IBranchIn" value="0" min="0" max="100" step="2" style="width:46px;background:#060b16;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:1px 4px;font-size:10px;" onchange="runV2Predict()" />mA</label>
             <label style="display:flex;align-items:center;gap:3px;cursor:pointer;"><input type="checkbox" id="v2DblGateChk" checked onchange="runV2Predict()" />双边栅</label>
+            <label style="display:flex;align-items:center;gap:3px;cursor:pointer;"><input type="checkbox" id="v2ContModeChk" onchange="runV2Predict()" />连续C∞</label>
             <label style="display:flex;align-items:center;gap:3px;cursor:pointer;"><input type="checkbox" id="v2CpeDedupChk" checked onchange="runV2Predict()" />CPE防双计</label>
             <select id="v2NetlistPreset" class="mini-sel" style="flex:1 1 180px;min-width:0;max-width:100%;" onchange="onV2NetlistPresetChange()">
               <option value="demo_180nm_ota" selected>模板 1 · 180nm 电流复用 OTA (SPICE)</option>
               <option value="demo_180nm_folded_cascode">模板 2 · 180nm 折叠共源共栅运放 (Spectre multi= + 共扩散 + Dummy)</option>
               <option value="demo_28nm_ch">模板 3 · 28nm 差分 Cherry-Hooper (Spectre XM*)</option>
-              <option value="demo_12nm_inv_tia">模板 4 · 12nm 反相器 TIA (FinFET nfin=4)</option>
+              <option value="demo_12nm_inv_tia">模板 4 · 12nm 反相器 TIA (nfin=4 + 推挽 Y树)</option>
+              <option value="demo_28nm_pushpull_28ma">模板 5 · 28nm 28mA 互补推挽驱动核 (K=3 Y树分流 + MOM零双计)</option>
             </select>
           </div>
           <textarea id="v2SpiceInput" rows="4" style="width:100%;background:#060b16;color:#d8b4fe;border:1px solid #334155;border-radius:6px;padding:5px;font-size:10px;font-family:var(--mono);margin-bottom:6px;">* 180nm Current-Reuse OTA Subcircuit
@@ -1920,6 +1923,23 @@ MN_TAIL VTAIL VBIAS VSS VSS nch w=40u l=0.36u nf=16
 .ends DEMO_CR_OTA</textarea>
           <div id="v2PredictTable" style="background:#0a1222;border:1px solid #263a5e;border-radius:6px;padding:7px 9px;font-size:10.5px;color:#e2e8f0;line-height:1.45;max-height:145px;overflow:auto;margin-bottom:6px;max-width:100%;"></div>
           <pre id="v2PredictScs" style="background:#060b16;border:1px solid #253658;border-radius:6px;padding:6px;font-size:9.8px;color:#86efac;max-height:115px;overflow:auto;margin:0;white-space:pre;max-width:100%;"></pre>
+        </div>
+      </div>
+
+      <!-- V2.4.0 Full-Width Unified Physics Toolbox (GBW tau_sum Advisor / 110C EM<->Cap / 169-pt Continuity) -->
+      <div class="card" style="grid-column:1 / -1;margin:0;min-width:0;border-color:rgba(56,189,248,0.5);">
+        <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span>STEP 5 · V2.4.0 单路径物理工具箱（0mW GBW τ_Σ 选型 · 110°C EM↔电容红线 · 169点连续优化器审计）</span>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button class="btn btn-blue" style="padding:2px 8px;font-size:10px;" onclick="runV24GbwAdvise(5)">⚡ 5Ω 低阻(ALL_DG)</button>
+            <button class="btn btn-green" style="padding:2px 8px;font-size:10px;" onclick="runV24GbwAdvise(28)">⚡ 28Ω 中阻(PM_DG_NM_SG)</button>
+            <button class="btn" style="padding:2px 8px;font-size:10px;border-color:#a855f7;color:#e9d5ff;" onclick="runV24GbwAdvise(120)">⚡ 120Ω 高阻(ALL_SG)</button>
+            <button class="btn" style="padding:2px 8px;font-size:10px;border-color:#f59e0b;color:#fde68a;" onclick="runV24EmAudit()">🔥 110°C 22mA EM↔电容</button>
+            <button class="btn" style="padding:2px 8px;font-size:10px;border-color:#38bdf8;color:#bae6fd;" onclick="runV24Continuity()">📈 169点 C∞ 连续性</button>
+          </div>
+        </div>
+        <div id="v24ToolboxOut" style="background:#0a1222;border:1px solid #263a5e;border-radius:6px;padding:7px 9px;font-size:10.5px;color:#cbd5e1;line-height:1.5;overflow-x:auto;">
+          点击上方任意按钮即刻运行 V2.4.0 三大单路径物理顾问（0 mW 额外功耗 GBW τ_Σ 打栅选型、110°C EM/IR 压降↔ΔC_gnd 电容联动与多电源塔饱和曲线、169 点 N=24→360 连续优化器平滑审计）。
         </div>
       </div>
     </div>
@@ -6638,7 +6658,7 @@ subckt DEMO_CH_28NM (INP INN OUTP OUTN VBIAS VDD VSS)
   XR_LD1P (VDD mid_n VSS) rppo_3t w=0.5u l=1.2u mr=2
   XR_LD1N (VDD mid_p VSS) rppo_3t w=0.5u l=1.2u mr=2
 ends DEMO_CH_28NM`,
-  demo_12nm_inv_tia: `// 12nm Resistive-Feedback Inverter TIA (FinFET nfin=4 + thick-ox bias mirror)
+  demo_12nm_inv_tia: `// 12nm Resistive-Feedback Inverter TIA (nfin=4 + thick-ox bias mirror + Push-Pull Y-Tree)
 subckt DEMO_INV_TIA_12NM (IN OUT IREF VDD VSS)
   M_BREF (IREF IREF VSS VSS) n18_ckt l=180n nfin=4 nf=2 m=4
   M_BMIR (vb_n IREF VSS VSS) n18_ckt l=180n nfin=4 nf=2 m=4
@@ -6646,12 +6666,26 @@ subckt DEMO_INV_TIA_12NM (IN OUT IREF VDD VSS)
   MN0 (OUT IN VSS VSS) nlvt08_ckt l=16n nfin=4 nf=14 m=2
   R_FB (IN OUT VSS) rhrpo_3t_ckt wr=500n lr=1.10u mr=2
 ends DEMO_INV_TIA_12NM`,
+  demo_28nm_pushpull_28ma: `// 28nm 28mA Complementary Push-Pull Driver (K=3 Y-Tree AC Trunk Split + Zero-Double-Count MOM)
+simulator lang=spectre
+subckt DRV_PUSHPULL_28MA (VDD VSS INP INN OUTP OUTN)
+  MN_P (OUTP INP VSS VSS) nch_lvt w=249.6u l=0.03u nf=312
+  MP_P (OUTP INP VDD VDD) pch_lvt w=249.6u l=0.03u nf=312
+  MN_N (OUTN INN VSS VSS) nch_lvt w=249.6u l=0.03u nf=312
+  MP_N (OUTN INN VDD VDD) pch_lvt w=249.6u l=0.03u nf=312
+  C_AC_P (OUTP VDD) cap_mom c=420f
+ends DRV_PUSHPULL_28MA`,
 };
 
 function onV2NetlistPresetChange() {
   const k = (document.getElementById("v2NetlistPreset") || {}).value || "demo_180nm_ota";
   const spEl = document.getElementById("v2SpiceInput");
   if (spEl && V2_NETLIST_PRESETS[k]) spEl.value = V2_NETLIST_PRESETS[k];
+  if (k === "demo_28nm_pushpull_28ma") {
+    const ib = document.getElementById("v2IBranchIn"); if (ib) ib.value = 28;
+    const tp = document.getElementById("v2TempSel"); if (tp) tp.value = "110";
+    const cr = document.getElementById("v2CornerSel"); if (cr) cr.value = "RCMAX";
+  }
   runV2Predict();
 }
 
@@ -6661,6 +6695,8 @@ async function runV2Predict() {
     const corner = (document.getElementById("v2CornerSel") || {}).value || "TYPICAL";
     const temp_c = Number((document.getElementById("v2TempSel") || {}).value || 25);
     const double_gate = !!(document.getElementById("v2DblGateChk") || { checked: true }).checked;
+    const continuous_solver_mode = !!(document.getElementById("v2ContModeChk") || { checked: false }).checked;
+    const i_branch_ma = Number((document.getElementById("v2IBranchIn") || {}).value || 0);
     const apply_cpe_dedup = !!(document.getElementById("v2CpeDedupChk") || { checked: true }).checked;
     const spiceTxt = ((document.getElementById("v2SpiceInput") || {}).value || "").trim();
     const spEl = document.getElementById("v2SpiceInput");
@@ -6671,6 +6707,8 @@ async function runV2Predict() {
       corner,
       temp_c,
       double_gate,
+      continuous_solver_mode,
+      i_branch_ma,
       apply_cpe_dedup,
       spice_netlist: spiceTxt,
     });
@@ -6683,12 +6721,15 @@ async function runV2Predict() {
           return `<tr><td style="padding:2px 4px;"><code>${escHtml(n.net)}</code>${abTag}</td><td style="padding:2px 4px;">${n.c_device_local_ff} fF</td><td style="padding:2px 4px;color:#fde68a;">[${n.c_envelope_ff[0]} .. ${n.c_envelope_ff[1]}] fF</td><td style="padding:2px 4px;">[${n.r_envelope_ohm[0]} .. ${n.r_envelope_ohm[1]}] Ω</td></tr>`;
         }).join("");
         const dmyBadge = (res.skipped_dummies || 0) > 0 ? ` · <span style="color:#a7f3d0;">跳过 ${res.skipped_dummies} 只绑死 Dummy</span>` : "";
+        const yts = res.ytree_split_nets || [];
+        const ytBadge = yts.length > 0 ? ` · <span style="color:#86efac;">🌿 ${yts.length}处 Y树分流${yts[0].dc_ir_saved_mv_per_branch > 0 ? ` (免 ${yts[0].dc_ir_saved_mv_per_branch}mV 假压降)` : ""}</span>` : "";
+        const kTag = res.k_trunk_used ? ` · <code>K=${res.k_trunk_used}${res.continuous_solver_mode ? "(C∞)" : ""}</code>` : "";
         const cDeriv = String(res.corner_derivation || "NATIVE");
         const isNatC = cDeriv === "NATIVE_RULE_FILE" || cDeriv === "CALIBRATED_SPF" || cDeriv === "CALIBRATED_SNAPSHOT";
         const cPill = isNatC
           ? `<span style="padding:0 5px;border-radius:4px;background:rgba(34,197,94,0.18);color:#86efac;border:1px solid #22c55e;">🟢 ${escHtml(res.corner || corner)} · ${cDeriv === "CALIBRATED_SPF" ? "实提标定" : "原厂实读"}</span>`
           : `<span style="padding:0 5px;border-radius:4px;background:rgba(245,158,11,0.18);color:#fde68a;border:1px solid #f59e0b;">🟡 ${escHtml(res.corner || corner)} · 矩阵推算 (${escHtml(cDeriv)})</span>`;
-        html += `<div style="font-size:9.8px;color:#93c5fd;margin-bottom:3px;">${cPill} · ✅ Spectre 零报错语法${dmyBadge}</div>`;
+        html += `<div style="font-size:9.8px;color:#93c5fd;margin-bottom:3px;">${cPill} · ✅ Spectre 零报错语法${kTag}${ytBadge}${dmyBadge}</div>`;
         html += `<table style="width:100%;border-collapse:collapse;font-size:10px;"><tr style="color:#94a3b8;text-align:left;"><th>节点</th><th>器件局部下界</th><th>总容包络 [紧凑..宽松]</th><th>电阻包络 (@${temp_c}°C)</th></tr>${rows}</table>`;
         if (res.honest_boundary) html += `<div style="margin-top:4px;font-size:9.8px;color:#93c5fd;">ℹ️ ${escHtml(res.honest_boundary)}</div>`;
       } else {
@@ -6704,6 +6745,58 @@ async function runV2Predict() {
   } catch (err) {
     showToast("三档预测失败: " + err.message);
   }
+}
+
+async function runV24GbwAdvise(rDrv) {
+  const el = document.getElementById("v24ToolboxOut");
+  if (!el) return;
+  try {
+    let res;
+    if (IS_OFFLINE) {
+      const sch = rDrv < 16 ? "ALL_DG" : (rDrv < 42 ? "PM_DG_NM_SG" : "ALL_SG");
+      const bw = rDrv < 16 ? 79.83 : (rDrv < 42 ? 41.99 : 15.75);
+      const gain = rDrv < 16 ? 0.0 : (rDrv < 42 ? 1.16 : 7.80);
+      res = { regime_insight: `离线 V2.4.0 预览（12nm RCMAX @ 110°C · R_drv=${rDrv}Ω）：最优方案 ${sch}，0 mW 额外功耗下估算带宽 ${bw} GHz（较 K=1 ALL_DG +${gain}%）。`, top_candidates: [{ k_trunk: 1, m_col: 8, scheme: sch, c_in_ff: rDrv < 16 ? 42.86 : (rDrv < 42 ? 40.46 : 33.68), r_g_eff_ohm: rDrv < 16 ? 6.59 : (rDrv < 42 ? 9.29 : 17.83), tau_sum_ps: rDrv < 16 ? 1.994 : (rDrv < 42 ? 3.790 : 10.106), est_bw_ghz: bw, em_ok: true }] };
+    } else {
+      res = await apiPost("/api/pdk/v2/gbw_advise", { pdk_id: "12nm", r_drv_ohm: rDrv, r_load_ohm: 55, n_fingers_per_dev: 96, i_branch_ma: 10, corner: "RCMAX", temp_c: 110 });
+    }
+    const rows = (res.top_candidates || []).slice(0, 4).map((c, i) =>
+      `<tr style="${i === 0 ? 'background:rgba(34,197,94,0.14);font-weight:700;' : ''}"><td>${i === 0 ? '🏆 ' : ''}K=${c.k_trunk}/m=${c.m_col}</td><td><code>${escHtml(c.scheme)}</code></td><td>${c.c_in_ff} fF</td><td>${c.r_g_eff_ohm} Ω</td><td>${c.tau_sum_ps} ps</td><td style="color:#38bdf8;">${c.est_bw_ghz} GHz</td></tr>`
+    ).join("");
+    el.innerHTML = `<div style="color:#86efac;font-weight:700;margin-bottom:4px;">${escHtml(res.regime_insight || "")}</div>` +
+      `<table style="width:100%;border-collapse:collapse;font-size:10px;"><tr style="color:#94a3b8;text-align:left;"><th>砖墙配置</th><th>打栅方案</th><th>C_IN</th><th>R_g,eff</th><th>τ_Σ</th><th>估算带宽</th></tr>${rows}</table>`;
+  } catch (e) { showToast("GBW 选型失败: " + e.message); }
+}
+
+async function runV24EmAudit() {
+  const el = document.getElementById("v24ToolboxOut");
+  if (!el) return;
+  try {
+    let res;
+    if (IS_OFFLINE) {
+      res = { status: "FAIL", summary: "[FAIL] M3 W=0.88µm @ 110°C 载流 22.0mA（裕度 0.11×）；建议加宽至 W_rec=11.79µm（>=207 并联通孔）：IR 压降 469.9 → 35.1 mV，电容代价 +9.00 fF。", towers_sweep: [{ n_towers: 1, r_vbus_temp_ohm: 24.65, floor_saturation_pct: 13.4 }, { n_towers: 4, r_vbus_temp_ohm: 8.86, floor_saturation_pct: 38.3 }, { n_towers: 8, r_vbus_temp_ohm: 6.23, floor_saturation_pct: 55.4 }] };
+    } else {
+      res = await apiPost("/api/pdk/v2/em_audit", { pdk_id: "12nm", layer: "M3", i_dc_ma: 22, width_um: 0.88, length_um: 30, temp_c: 110, corner: "RCMAX" });
+    }
+    const col = res.status === "PASS" ? "#86efac" : "#fca5a5";
+    const tw = (res.towers_sweep || []).map(t => `N=${t.n_towers}: <b>${t.r_vbus_temp_ohm}Ω</b> (${t.floor_saturation_pct}%)`).join(" · ");
+    el.innerHTML = `<div style="color:${col};font-weight:700;margin-bottom:4px;">${escHtml(res.summary || "")}</div>` +
+      `<div style="font-size:10px;color:#93c5fd;">🏗️ 多电源塔母线饱和 <code>R_vbus(N)=R_floor+R_1/N</code>：${tw}</div>`;
+  } catch (e) { showToast("EM 核算失败: " + e.message); }
+}
+
+async function runV24Continuity() {
+  const el = document.getElementById("v24ToolboxOut");
+  if (!el) return;
+  try {
+    let res;
+    if (IS_OFFLINE) {
+      res = { pass_continuity: true, summary: "扫参 169 点 (N=24..360)：整数模式在 N=132→134 产生阶跃悬崖 (ΔRd=17.22%, ΔC_IN=12.17%)；开启 continuous_solver_mode 后收敛为平滑微分 (ΔRd=1.22%, ΔC_IN=1.71%)，K_eff 从 1.000 连续过渡至 3.469 (PASS=True)。" };
+    } else {
+      res = await apiPost("/api/pdk/v2/continuity", { pdk_id: "12nm", corner: "RCMAX", temp_c: 110 });
+    }
+    el.innerHTML = `<div style="color:#86efac;font-weight:700;">✅ [${res.pass_continuity ? "PASS" : "CHECK"}] ${escHtml(res.summary || "")}</div>`;
+  } catch (e) { showToast("连续性扫参失败: " + e.message); }
 }
 
 function copyV2Scs() {
