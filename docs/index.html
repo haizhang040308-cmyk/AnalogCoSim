@@ -117,7 +117,7 @@
   <header class="topbar">
     <div class="brand">
       <span>AnalogCoSim</span>
-      <span class="pill">V2.4.0 · Unified Single-Path Physics · Y-Tree &amp; GBW/EM Advisor · 8-Zone Test-Key · 12 MCP Tools</span>
+      <span class="pill">V2.5.0 · Bar-Via &amp; Multi-nfin · Dual-Temp TCR · RLOAD_VG_DIFF · 8-Zone Test-Key · 12 MCP Tools</span>
     </div>
     <div class="nav-actions">
       <a class="btn btn-accent" href="#presim-lab">
@@ -288,17 +288,19 @@
       </div>
 
       <div class="card" style="margin-bottom:18px;border-color:#38bdf8;">
-        <span class="badge b-blue">V2.4.0 UNIFIED-PHYSICS SIX-CASE SHOWCASE · REPRODUCIBLE VIA examples/run_v24_showcase.py</span>
-        <h3><span class="lang-zh">🚀 V2.4.0 六大实战场景实跑对比（单路径无分段 · Y树分流 · 0mW GBW选型 · 110°C EM↔电容 · 8区 Test-Key）</span><span class="lang-en">🚀 V2.4.0 Six-Case Reproducible Engineering Showcase (Single-Path · Y-Tree · GBW/EM Advisor · 8-Zone Test-Key)</span></h3>
+        <span class="badge b-blue">V2.5.0 UNIFIED-PHYSICS EIGHT-CASE SHOWCASE · REPRODUCIBLE VIA examples/run_v25_showcase.py</span>
+        <h3><span class="lang-zh">🚀 V2.5.0 八大实战场景实跑对比（Bar-Via · 双温 TCR · 多 nfin · 闭环 EM · 虚地负载 · Y树 · 8区 Test-Key）</span><span class="lang-en">🚀 V2.5.0 Eight-Case Reproducible Engineering Showcase (Bar-Via · Dual-Temp TCR · Multi-nfin · RLOAD_VG_DIFF)</span></h3>
         <table style="font-size:0.78rem;margin-top:8px;">
-          <thead><tr><th>#</th><th>Node / Circuit</th><th>V2.4.0 Capability</th><th>Real Computed Output</th></tr></thead>
+          <thead><tr><th>#</th><th>Node / Circuit</th><th>V2.4.0 / V2.5.0 Capability</th><th>Real Computed Output</th></tr></thead>
           <tbody>
             <tr><td><strong>1</strong></td><td><code>180nm</code> Folded-Cascode OTA</td><td>Dual-corner native parse (<code>typical/rules</code> + <code>rcworst/rules</code>) + <code>CMAX</code> + abutment</td><td><code>TYPICAL</code> &amp; <code>RCMAX</code> <strong>NATIVE_RULE_FILE</strong>; <code>CMAX</code> <code>R↓0.072 / C↑0.0384</code>; <code>STACK_MID</code> abutted <code>[2.36..2.45] fF</code></td></tr>
             <tr style="background:#f0fdf4;"><td><strong>2</strong></td><td><code>28nm</code> 28mA Push-Pull Driver</td><td>Auto <code>K=3</code> Y-Tree AC trunk split + multi-tower <code>R_floor + R_1/N</code></td><td><code>R_trunk(110°C)=4.394Ω</code>, avoids <strong>246.09 mV/branch</strong> fake DC IR drop; <code>R_vbus</code> <code>24.65 → 8.86 → 6.23Ω</code></td></tr>
-            <tr><td><strong>3</strong></td><td><code>12nm</code> High-Speed Stage</td><td>0 mW GBW &tau;<sub>&Sigma;</sub> Geometry Advisor (<code>R_drv</code> sweep, CMOS vs CML)</td><td><code>5Ω → ALL_DG</code> (79.83 GHz); <code>28Ω → PM_DG_NM_SG</code> (+1.16%); <code>120Ω → ALL_SG</code> (<strong>+7.80%</strong>); <code>CML 45Ω → ALL_SG</code> (+5.20%)</td></tr>
+            <tr><td><strong>3</strong></td><td><code>12nm</code> High-Speed Stage</td><td>0 mW GBW &tau;<sub>&Sigma;</sub> Geometry Advisor (<code>R_drv</code> sweep, CMOS vs CML)</td><td><code>5Ω → ALL_DG</code>; <code>28Ω → PM_DG_NM_SG</code>; <code>120Ω → ALL_SG</code>; <code>CML 45Ω → ALL_SG</code></td></tr>
             <tr style="background:#f0fdf4;"><td><strong>4</strong></td><td><code>12nm</code> 169-pt Sweep (N=24..360)</td><td>Discrete integer-<code>K</code> cliff vs <code>continuous_solver_mode</code> (C<sup>&infin;</sup>)</td><td><code>N=132→134</code>: discrete <code>&Delta;Rd=17.22% / &Delta;C=12.17%</code> &rarr; continuous <strong>1.22% / 1.71%</strong> (<code>K_eff 1.000→3.469</code>, PASS)</td></tr>
             <tr><td><strong>5</strong></td><td><code>12nm</code> 22mA High-Current Trace</td><td><code>110°C</code> EM / IR-Drop &harr; Wire-Width &harr; <code>&Delta;C_gnd</code> guardrail</td><td><code>M3 (0.88µm) FAIL 0.11× → W_rec=11.79µm (IR 469.9→35.1mV, +9.00fF)</code>; <code>M8 (2.5µm) PASS 1.59× (8.3mV, +0fF)</code></td></tr>
-            <tr style="background:#f0fdf4;"><td><strong>6</strong></td><td><code>12nm/180nm</code> 8-Zone Test-Key</td><td>3-width OLS (R<sup>2</sup>) + 2&times;L/fin bilinear + MOM 0-DC + LOO + 4-temp</td><td><code>36</code> params, M1 OLS <strong>R²=1.0</strong>, MOM <code>c_area_extra=0.0</code>, LOO <code>4.37% / 4.4%</code>; functional SPF triggers <strong>HIGH</strong> risk (<code>C_ds=0.7921 fF/µm</code>)</td></tr>
+            <tr style="background:#f0fdf4;"><td><strong>6</strong></td><td><code>12nm/180nm</code> 8-Zone Test-Key</td><td>3-width OLS (R<sup>2</sup>) + 2&times;L/fin bilinear + MOM 0-DC + LOO + 4-temp</td><td><code>36</code> params, M1 OLS <strong>R²=1.0</strong>, MOM <code>c_area_extra=0.0</code>, LOO <code>4.37% / 4.4%</code>; functional SPF triggers <strong>HIGH</strong> risk</td></tr>
+            <tr><td><strong>7</strong></td><td><code>12nm</code> Bar-Via + TCR + EM Auto-Bus + <code>RLOAD_VG_DIFF</code></td><td><code>Comb (0.72)</code> vs <code>Bar-Via (0.93)</code> + <code>25→110°C</code> MOL/Cu TCR + EM Auto-Bus + Virtual-Ground Load</td><td><code>Bar-Via</code> <strong>48.58 → 52.25 GHz (+7.55%)</strong>; TCR <code>0.000375</code> vs <code>0.001965/°C</code> (<strong>5.2&times;</strong>); <code>M6</code> EM widens <code>0.56→3.56µm (+0.93fF)</code>; <code>RLOAD_VG_DIFF</code> saves <strong>+4.49 fF (+31.4%)</strong></td></tr>
+            <tr style="background:#f0fdf4;"><td><strong>8</strong></td><td><code>12nm</code> Multi-<code>nfin</code> (2/4/6/8) + Purity Guard</td><td>Constant-total-fin (<code>0 mW</code>) asymmetric P/N sweep + <code>PoisonLegacyDict</code></td><td>Complementary CMOS locks <strong>nfin=4</strong> (<code>37.17 GHz</code>); pure-NMOS CML wins <strong>nfin=6</strong> (<code>44.21 GHz</code>); stale legacy keys blocked fail-closed</td></tr>
           </tbody>
         </table>
       </div>

@@ -1008,8 +1008,8 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
         from backend.acs_mcp_server import SERVER_INFO
         from backend.pdk_parasitic_db import build_default_unified_db, predict_circuit_from_unified_db
 
-        # 1. MCP version bumped to 2.4.0
-        self.assertEqual(SERVER_INFO["version"], "2.4.0")
+        # 1. MCP version bumped to 2.5.0
+        self.assertEqual(SERVER_INFO["version"], "2.5.0")
 
         # 2. Assistant knows V2.3.1 7-parser / EMX / 180nm closed-loop and routes straight to v2db tab
         ans = answer_platform_question(
@@ -1150,6 +1150,83 @@ class TestMCPAndHTTPIntegration(unittest.TestCase):
                 c3, ct = _http_json(base + "/api/pdk/v2/continuity", method="POST", payload={"pdk_id": "12nm"})
                 self.assertEqual(c3, 200)
                 self.assertTrue(ct["pass_continuity"])
+            finally:
+                srv.shutdown()
+                srv.server_close()
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    def test_21_v25_barvia_dualtemp_nfin_vgload_purity(self):
+        from backend.platform_assistant import answer_platform_question
+        from backend.acs_mcp_server import handle_jsonrpc_message
+
+        # 1. Run 8-case V2.5.0 showcase end-to-end
+        r_sc = subprocess.run(
+            [sys.executable, str(ROOT / "examples" / "run_v25_showcase.py"), "--json"],
+            capture_output=True, text=True, timeout=25,
+        )
+        self.assertEqual(r_sc.returncode, 0, r_sc.stderr)
+        sc = json.loads(r_sc.stdout)
+        self.assertEqual(sc["version"], "2.5.0")
+        c7 = sc["case7_barvia_dualtemp_em_autobus_vgload"]
+        self.assertGreater(c7["access_style_compare"]["bar_via_bw_gain_pct"], 5.0)
+        self.assertEqual(c7["access_style_compare"]["bar_via_wrapper_lad_sd"], 0.93)
+        self.assertGreater(c7["dual_temp_tcr_decoupling"]["beol_to_local_tcr_ratio"], 3.0)
+        self.assertAlmostEqual(c7["dual_temp_tcr_decoupling"]["tc1_cap_measured"], 0.0, places=5)
+        self.assertFalse(c7["closed_loop_em_auto_bus"]["at_4ma_k2"]["triggered"])
+        self.assertTrue(c7["closed_loop_em_auto_bus"]["at_28ma_k2_discrete"]["triggered"])
+        self.assertGreater(c7["vg_diff_load"]["hot_node_c_saved_pct"], 20.0)
+        c8 = sc["case8_asymmetric_nfin_and_purity_guard"]
+        self.assertEqual(c8["cmos_comp_best_nfin"], 4)
+        self.assertEqual(c8["cml_nmos_best_nfin"], 6)
+        self.assertTrue(c8["poison_legacy_guard"]["allowed_key_ok"])
+        self.assertTrue(c8["poison_legacy_guard"]["stale_key_blocked"])
+
+        # 2. Assistant knows V2.5.0 Bar-Via / Dual-Temp TCR / Multi-nfin / RLOAD_VG_DIFF
+        ans = answer_platform_question(
+            "V2.5.0 的 Bar-Via 竖直通孔条、双温 MOL TCR、多 nfin 扫参和 RLOAD_VG_DIFF 虚地负载怎么用？",
+            {}, {}, {"drifts": [], "gate_status": {"blocks": {}}, "briefing": {}},
+        )
+        self.assertIn("V25_BARVIA_NFIN_DUALTEMP_TCR", {h["code"] for h in ans["knowledge_hits"]})
+        self.assertEqual((ans["proposed_actions"][0].get("params") or {}).get("presim_tab"), "v2db")
+
+        # 3. MCP V2.5.0 tool execution (12 tools preserved)
+        r_mcp = handle_jsonrpc_message({
+            "jsonrpc": "2.0", "id": 99, "method": "tools/call",
+            "params": {
+                "name": "acs_build_verify_predict_pdk_db",
+                "arguments": {
+                    "pdk_id": "12nm", "corner": "RCMAX", "temp_c": 110,
+                    "layout_access_style": "VERTICAL_BAR_VIA", "sweep_nfin": True,
+                    "run_gbw_advisor": True, "run_vg_load": True, "run_dual_temp_tcr": True,
+                },
+            },
+        })
+        payload = json.loads(r_mcp["result"]["content"][0]["text"])
+        self.assertTrue(payload["ok"])
+        self.assertGreater(payload["vg_diff_load"]["hot_node_c_saved_pct"], 20.0)
+        self.assertGreater(payload["dual_temp_tcr"]["beol_to_local_tcr_ratio"], 3.0)
+
+        # 4. Live HTTP V2.5.0 endpoints
+        tmp_dir = pathlib.Path(tempfile.mkdtemp(prefix="acs_v25_http_"))
+        try:
+            st_copy = tmp_dir / "state.json"
+            shutil.copy2(ROOT / "data" / "v19_project_state.json", st_copy)
+            srv = create_server("127.0.0.1", 0, state_path=st_copy, web_dir=ROOT / "web", servers_path=ROOT / "data" / "servers_config.json")
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                base = f"http://127.0.0.1:{port}"
+                c1, vg = _http_json(base + "/api/pdk/v2/vg_load", method="POST", payload={"pdk_id": "12nm"})
+                self.assertEqual(c1, 200)
+                self.assertGreater(vg["hot_node_c_saved_pct"], 20.0)
+                c2, tcr = _http_json(base + "/api/pdk/v2/dual_temp_tcr", method="POST", payload={"pdk_id": "12nm"})
+                self.assertEqual(c2, 200)
+                self.assertGreater(tcr["beol_to_local_tcr_ratio"], 3.0)
+                c3, gnf = _http_json(base + "/api/pdk/v2/gbw_advise", method="POST", payload={"pdk_id": "12nm", "topology": "cml_nmos", "r_drv_ohm": 32, "layout_access_style": "VERTICAL_BAR_VIA", "sweep_nfin": True})
+                self.assertEqual(c3, 200)
+                self.assertEqual(gnf["best_candidate"]["nfin"], 6)
             finally:
                 srv.shutdown()
                 srv.server_close()

@@ -4,7 +4,7 @@
 
 **English** | [中文主页](README-zh.md) | [⚡ Lightweight Edition (`AnalogCoSim-Lite`)](https://github.com/haizhang040308-cmyk/AnalogCoSim-Lite) | [📖 Full Illustrated User Manual (ZH · 13 Annotated Screenshots)](docs/USER_MANUAL_ZH.md) | [⚡ Live Pre-Sim Lab (GitHub Pages)](https://haizhang040308-cmyk.github.io/AnalogCoSim/) | [🚀 Zero-Install Cockpit Demo](https://haizhang040308-cmyk.github.io/AnalogCoSim/demo_snapshot.html) | [📰 Technical Case Study & Figures](docs/publicity/EP02_Article.md) | [📐 Design Decisions](docs/decisions.md) | [🛡️ Security](SECURITY.md)
 
-**Philosophy**: Great analog/RF silicon comes from the engineer's physical intuition and sense of mastery — not black-box automation anxiety. `AnalogCoSim` (**V2.4.0**) brings **post-layout parasitic foresight directly into pre-layout schematic design**, combining **unified single-path algebraic physics (`continuous_solver_mode` zero-cliff relaxation, Push-Pull complementary Y-tree AC-only output trunk splitting, 4-class blended TCR, 0 mW GBW $\tau_\Sigma$ geometry advisor, `110 °C` EM ↔ IR-drop ↔ capacitance guardrail, and multi-tower power-bus floor-resistance saturation)** with **three-path adaptive PDK parasitic DB construction (`DIRECT_PARSE / HYBRID / 8-Zone Orthogonal Test-Key`) across 7 native plaintext rule parsers + automatic multi-corner native bucketing + LOO anti-peek accuracy verification**, alongside **pure-Python GDSII / StarRC X-ray ablation**, an **embedded 2.5D layered inductor applet with canvas merge**, **4-corner `/dev/shm + nutbin` APS conservative signoff templates**, and **engineer-scoped permissions + read-only 2-round fuse guardrails**. Built in **100% pure Python 3 stdlib** (zero `pip`/`npm` deps — runs even on air-gapped CentOS 7) and exposes **12 open MCP JSON-RPC 2.0 tools**.
+**Philosophy**: Great analog/RF silicon comes from the engineer's physical intuition and sense of mastery — not black-box automation anxiety. `AnalogCoSim` (**V2.5.0**) brings **post-layout parasitic foresight directly into pre-layout schematic design**, combining **unified single-path algebraic physics (`HORIZONTAL_COMB` vs `VERTICAL_BAR_VIA` access-style axis, dual-temp `25→110 °C` local MOL/via vs upper-Cu TCR decoupling, asymmetric P/N multi-`nfin` `2/4/6/8` `0 mW` sweep, closed-loop `110 °C` EM auto-bus widening, center virtual-ground differential load `RLOAD_VG_DIFF`, `PoisonLegacyDict` purity guard, `continuous_solver_mode` zero-cliff relaxation, Push-Pull Y-tree AC trunk splitting, and 0 mW GBW $\tau_\Sigma$ advisor)** with **three-path adaptive PDK parasitic DB construction (`DIRECT_PARSE / HYBRID / 8-Zone Orthogonal Test-Key`) across 7 native plaintext rule parsers + automatic multi-corner native bucketing + LOO anti-peek accuracy verification**, alongside **pure-Python GDSII / StarRC X-ray ablation**, an **embedded 2.5D layered inductor applet with canvas merge**, **4-corner `/dev/shm + nutbin` APS conservative signoff templates**, and **engineer-scoped permissions + read-only 2-round fuse guardrails**. Built in **100% pure Python 3 stdlib** (zero `pip`/`npm` deps — runs even on air-gapped CentOS 7) and exposes **12 open MCP JSON-RPC 2.0 tools**.
 
 ---
 
@@ -38,23 +38,25 @@
 
 ---
 
-## 2. Reproducible Zero-NDA Benchmarks & V2.4.0 Six-Case Showcase
+## 2. Reproducible Zero-NDA Benchmarks & V2.5.0 Eight-Case Showcase
 
 ```bash
-python3 examples/run_v24_showcase.py      # V2.4.0 6-case unified-physics showcase (180nm / 28nm / 12nm)
+python3 examples/run_v25_showcase.py      # V2.5.0 8-case unified-physics showcase (180nm / 28nm / 12nm)
 python3 examples/case1_130nm_wideband_pex_ablation/run_case1_repro.py
 python3 examples/case2_supervisor_fake_postsim_fuse/run_case2_repro.py
-python3 scripts/verify_public_release.py  # Full 26-test suite + 12 MCP tools + 0-NDA leak gate
+python3 scripts/verify_public_release.py  # Full 27-test suite + 12 MCP tools + 0-NDA leak gate
 ```
 
-| # | Node / Circuit | V2.4.0 Unified-Physics Upgrade | Real Computed Result |
+| # | Node / Circuit | V2.4.0 / V2.5.0 Unified-Physics Upgrade | Real Computed Result |
 |---|---|---|---|
 | **1** | `180nm` Folded-Cascode OTA | Dual-corner native parse (`typical/rules` + `rcworst/rules`) + `CMAX` + abutment | `TYPICAL` & `RCMAX` `NATIVE_RULE_FILE`; `CMAX` `R↓0.072 / C↑0.0384`; `STACK_MID` `[2.36..2.45] fF` |
 | **2** | `28nm` 28 mA Push-Pull Driver | Auto `K=3` Y-tree AC trunk split + multi-tower `R_floor + R_1/N` | `R_trunk(110°C)=4.394 Ω`, avoids **`246.09 mV/branch`** fake DC IR drop; `R_vbus`: `24.65 → 8.86 → 6.23 Ω` |
-| **3** | `12nm` High-Speed Stage | 0 mW GBW $\tau_\Sigma$ Geometry Advisor (`R_drv` sweep, CMOS vs CML) | `5 Ω → ALL_DG` (`79.83 GHz`); `28 Ω → PM_DG_NM_SG` (`+1.16%`); `120 Ω → ALL_SG` (`+7.80%`); `CML 45 Ω → ALL_SG` (`+5.20%`) |
+| **3** | `12nm` High-Speed Stage | 0 mW GBW $\tau_\Sigma$ Geometry Advisor (`R_drv` sweep, CMOS vs CML) | `5 Ω → ALL_DG`; `28 Ω → PM_DG_NM_SG`; `120 Ω → ALL_SG`; `CML 45 Ω → ALL_SG` |
 | **4** | `12nm` 169-pt Sweep (`N=24..360`) | Discrete integer-`K` cliff vs `continuous_solver_mode` ($C^\infty$) | `N=132→134`: discrete `17.22% / 12.17%` → continuous **`1.22% / 1.71%`** (`K_eff: 1.000→3.469`, `PASS`) |
 | **5** | `12nm` 22 mA High-Current Line | `110 °C` EM / IR-Drop ↔ Wire-Width ↔ `ΔC_gnd` guardrail | `M3 (0.88µm) FAIL 0.11× → W_rec=11.79µm (IR 469.9→35.1mV, +9.00fF)`; `M8 (2.5µm) PASS 1.59× (8.3mV)` |
 | **6** | `12nm/180nm` 8-Zone Test-Key | 3-width OLS ($R^2$) + `2×L`/fin scaling + MOM 0-DC + LOO + 4-temp | `36` params, M1 OLS **`R²=1.0`**, `MOM c_area_extra=0.0`, LOO `4.37%/4.4%`; functional SPF triggers **`HIGH`** risk |
+| **7** | `12nm` Bar-Via + Dual-Temp TCR + EM Auto-Bus + `RLOAD_VG_DIFF` | `Comb (0.72)` vs `Bar-Via (0.93)` + `25→110 °C` MOL/Cu TCR + EM Auto-Bus + Center Virtual-Ground Load | `Bar-Via` **`48.58 → 52.25 GHz (+7.55%)`**; TCR `0.000375` vs `0.001965/°C` (**`5.2×`**); `M6` widens `0.56→3.56µm (+0.93fF)`; `RLOAD_VG_DIFF` saves **`+4.49 fF (+31.4%)`** |
+| **8** | `12nm` Multi-`nfin` (`2/4/6/8`) + `PoisonLegacyDict` | Constant-total-fin (`0 mW`) asymmetric P/N sweep + fail-closed purity guard | Complementary CMOS locks **`nfin=4`** (`37.17 GHz`); pure-NMOS CML wins **`nfin=6`** (`44.21 GHz`); stale legacy keys blocked fail-closed |
 
 - **Case 1 (130nm)**: Pre-sim foresight predicts `MID_P` RCMAX `39.22 fF` / `7.80 GHz` vs real extracted `44.6 fF` / `7.75 GHz` (within `0.05 GHz`), auto-calibrates (`k_c_gnd=1.018, k_c_cpl=1.269`), isolates `95%` coupling dominance (`7.75 → 10.50 GHz` zero-power fix), and catches `1` real `SOFT_CONNECT_PWELL` ERC hazard.
 - **Case 2 (130nm)**: Catches 5 P0 fake-postsim/tolerance traps in Round 1, trips the **2-round fuse** (`2,760`-char briefing) in Round 2, signs off cleanly in Round 3 (`max_sv = 0.96329`), and synthesizes a `100 µm` GSGSG T-Coil (`BW: 25.2 → 62.5 GHz`).

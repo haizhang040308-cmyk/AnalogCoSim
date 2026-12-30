@@ -38,6 +38,8 @@ from backend.pdk_parasitic_db import (
     audit_continuity_and_zero_branch,
     audit_em_and_irdrop_110c,
     build_default_unified_db,
+    calibrate_dual_temp_tcr_from_spfs,
+    eval_vg_diff_load_parasitics,
     generate_orthogonal_testkey_coupon,
     invert_unified_db_from_spf,
     predict_circuit_from_unified_db,
@@ -62,7 +64,7 @@ from backend.signoff_manager import parse_gds_bytes_to_colayout_state
 
 SERVER_INFO = {
     "name": "analogcosim-mcp",
-    "version": "2.4.0",
+    "version": "2.5.0",
 }
 PROTOCOL_VERSION = "2024-11-05"
 
@@ -236,9 +238,14 @@ TOOL_SPECS: List[Dict[str, Any]] = [
                 "continuous_solver_mode": {"type": "boolean", "default": False, "description": "Enable V2.4.0 C^inf smooth relaxation (zero integer-K step cliffs)."},
                 "i_branch_ma": {"type": "number", "default": 0.0, "description": "DC branch current (mA) for auto K_trunk and Push-Pull Y-tree IR-drop audit."},
                 "double_gate_frac": {"type": "number", "description": "Optional continuous double-gate fraction f_dg in [0.0..1.0]."},
-                "run_gbw_advisor": {"type": "boolean", "default": False, "description": "Include V2.4.0 0 mW GBW tau_sum geometry recommendation."},
+                "layout_access_style": {"type": "string", "enum": ["HORIZONTAL_COMB", "VERTICAL_BAR_VIA", "AUTO"], "default": "HORIZONTAL_COMB", "description": "V2.5.0 Layout access style (Comb LAD=0.72 vs Bar-Via LAD=0.93)."},
+                "sweep_nfin": {"type": "boolean", "default": False, "description": "V2.5.0 Asymmetric P/N multi-nfin (2/4/6/8) 0 mW sweep in GBW advisor."},
+                "em_auto_bus": {"type": "boolean", "default": True, "description": "V2.5.0 Closed-loop 110C EM auto-bus widening feedback."},
+                "run_gbw_advisor": {"type": "boolean", "default": False, "description": "Include V2.5.0 0 mW GBW tau_sum + Bar-Via + multi-nfin recommendation."},
                 "run_em_audit": {"type": "boolean", "default": False, "description": "Include V2.4.0 110C EM / IR-Drop <-> capacitance guardrail."},
                 "run_continuity_audit": {"type": "boolean", "default": False, "description": "Include V2.4.0 169-point continuous_solver_mode audit."},
+                "run_vg_load": {"type": "boolean", "default": False, "description": "Include V2.5.0 center virtual-ground differential load (RLOAD_VG_DIFF) evaluation."},
+                "run_dual_temp_tcr": {"type": "boolean", "default": False, "description": "Include V2.5.0 dual-temp (25C->110C) MOL/Via vs upper-Cu TCR decoupling."},
             },
         },
     },
@@ -439,6 +446,8 @@ def execute_mcp_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -> D
                 temp_c=temp_c, double_gate=double_gate,
             )["verification"]
         pred_res = None
+        acc_style = str(args.get("layout_access_style") or "HORIZONTAL_COMB")
+        em_auto = bool(args.get("em_auto_bus", True))
         if args.get("spice_netlist") or args.get("layout_geometries"):
             pred_res = predict_circuit_from_unified_db(
                 db=db,
@@ -452,6 +461,8 @@ def execute_mcp_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -> D
                 double_gate_frac=float(args["double_gate_frac"]) if args.get("double_gate_frac") is not None else None,
                 continuous_solver_mode=bool(args.get("continuous_solver_mode", False)),
                 i_branch_ma=float(args.get("i_branch_ma", 0.0)),
+                layout_access_style="VERTICAL_BAR_VIA" if acc_style.upper() == "VERTICAL_BAR_VIA" else "HORIZONTAL_COMB",
+                em_auto_bus=em_auto,
             )
         out_v24: Dict[str, Any] = {
             "ok": True,
@@ -461,11 +472,24 @@ def execute_mcp_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -> D
             "prediction": pred_res,
         }
         if bool(args.get("run_gbw_advisor", False)):
-            out_v24["gbw_advisor"] = recommend_gbw_optimal_geometry(db, corner=str(args.get("predict_corner") or corner), temp_c=temp_c)
+            out_v24["gbw_advisor"] = recommend_gbw_optimal_geometry(
+                db, corner=str(args.get("predict_corner") or corner), temp_c=temp_c,
+                layout_access_style=acc_style, sweep_nfin=bool(args.get("sweep_nfin", False)), em_auto_bus=em_auto,
+            )
         if bool(args.get("run_em_audit", False)):
             out_v24["em_audit"] = audit_em_and_irdrop_110c(db, i_dc_ma=max(float(args.get("i_branch_ma", 22.0)), 1.0), width_um=0.88, corner=str(args.get("predict_corner") or corner), temp_c=temp_c)
         if bool(args.get("run_continuity_audit", False)):
             out_v24["continuity_audit"] = audit_continuity_and_zero_branch(db, temp_c=temp_c)
+        if bool(args.get("run_vg_load", False)):
+            out_v24["vg_diff_load"] = eval_vg_diff_load_parasitics(db, corner=str(args.get("predict_corner") or corner), temp_c=temp_c)
+        if bool(args.get("run_dual_temp_tcr", False)):
+            cor_eff = str(args.get("predict_corner") or corner)
+            tcr = calibrate_dual_temp_tcr_from_spfs(
+                db,
+                synthesize_demo_testkey_spf(pdk_id=pdk_id, corner=cor_eff, tool_style="STARRC", temp_c=25.0),
+                synthesize_demo_testkey_spf(pdk_id=pdk_id, corner=cor_eff, tool_style="STARRC", temp_c=110.0),
+            )
+            out_v24["dual_temp_tcr"] = {k: v for k, v in tcr.items() if k != "db"}
         return out_v24
 
     raise ValueError(f"Unknown MCP tool: {name}")

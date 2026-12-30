@@ -74,8 +74,10 @@ from backend.pdk_parasitic_db import (
     audit_continuity_and_zero_branch,
     audit_em_and_irdrop_110c,
     build_default_unified_db,
+    calibrate_dual_temp_tcr_from_spfs,
     derive_db_at_corner,
     eval_multitower_vbus_r,
+    eval_vg_diff_load_parasitics,
     generate_orthogonal_testkey_coupon,
     invert_unified_db_from_spf,
     normalize_beol_corner,
@@ -1928,6 +1930,8 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                         i_branch_ma=float(body.get("i_branch_ma", 0.0)),
                         enable_ytree_split=bool(body.get("enable_ytree_split", True)),
                         n_power_towers=int(body.get("n_power_towers", 1)),
+                        layout_access_style=str(body.get("layout_access_style") or "HORIZONTAL_COMB"),
+                        em_auto_bus=bool(body.get("em_auto_bus", True)),
                     )
                     self._send_json(res)
                     return
@@ -1946,7 +1950,39 @@ def make_handler(store: ProjectStore, web_dir: pathlib.Path):
                         topology=str(body.get("topology") or "cmos_comp"),
                         temp_c=float(body.get("temp_c", 110.0)),
                         corner=str(body.get("corner") or "").strip() or None,
+                        layout_access_style=str(body.get("layout_access_style") or "HORIZONTAL_COMB"),
+                        sweep_nfin=bool(body.get("sweep_nfin", False)),
+                        nfin_candidates=body.get("nfin_candidates"),
+                        em_auto_bus=bool(body.get("em_auto_bus", True)),
                     )
+                    self._send_json(res)
+                    return
+
+                if path == "/api/pdk/v2/vg_load":
+                    pid = str(body.get("pdk_id") or "").strip()
+                    db = build_default_unified_db(pid, str(body.get("corner") or "RCMAX")) if pid else (body.get("db") or getattr(store, "_unified_pdk_db", None) or build_default_unified_db("12nm", "RCMAX"))
+                    res = eval_vg_diff_load_parasitics(
+                        db=db,
+                        r_base_stripes=int(body.get("r_base_stripes", 6)),
+                        zq_stripes=tuple(int(x) for x in (body.get("zq_stripes") or [8, 4, 2, 1])),
+                        sw_total_w_um=float(body.get("sw_total_w_um", 24.0)),
+                        s_diff_um=float(body.get("s_diff_um", 1.2)),
+                        n_towers=int(body.get("n_towers", 2)),
+                        temp_c=float(body.get("temp_c", 110.0)),
+                        corner=str(body.get("corner") or "").strip() or None,
+                    )
+                    self._send_json(res)
+                    return
+
+                if path == "/api/pdk/v2/dual_temp_tcr":
+                    pid = str(body.get("pdk_id") or "12nm").strip()
+                    cor = normalize_beol_corner(str(body.get("corner") or "RCMAX"))
+                    t_cold = float(body.get("temp_cold_c", 25.0))
+                    t_hot = float(body.get("temp_hot_c", 110.0))
+                    db = build_default_unified_db(pid, cor) if body.get("pdk_id") else (body.get("db") or getattr(store, "_unified_pdk_db", None) or build_default_unified_db("12nm", cor))
+                    spf_c = str(body.get("spf_cold") or "").strip() or synthesize_demo_testkey_spf(pdk_id=pid, corner=cor, tool_style="STARRC", temp_c=t_cold)
+                    spf_h = str(body.get("spf_hot") or "").strip() or synthesize_demo_testkey_spf(pdk_id=pid, corner=cor, tool_style="STARRC", temp_c=t_hot)
+                    res = calibrate_dual_temp_tcr_from_spfs(db, spf_c, spf_h, temp_cold_c=t_cold, temp_hot_c=t_hot)
                     self._send_json(res)
                     return
 

@@ -486,7 +486,10 @@ def unified_trunk_factors(k_trunk: float, m_eff: float = 4.0) -> Dict[str, float
 
 
 def _default_device_geom_scaling(node_nm: int) -> Dict[str, Any]:
-    """Smooth bilinear scaling parameters for non-standard (L, nfin) relative to nominal (L_min, nfin_ref)."""
+    """
+    Smooth bilinear + asymmetric P/N multi-nfin anchor scaling for non-standard (L, nfin)
+    relative to nominal (L_min, nfin_ref). Exact 1.0000 at nominal (L_min, nfin=4).
+    """
     is_fin = node_nm <= 16
     return {
         "l_ref_nm": float(node_nm),
@@ -500,8 +503,99 @@ def _default_device_geom_scaling(node_nm: int) -> Dict[str, Any]:
         "beta_cout_fin": 0.08 if is_fin else 0.0,
         "beta_rds_fin": 0.18 if is_fin else 0.0,
         "dg_strap_c_delta": 0.12,  # single-gate removes one gate tie-bar -> -12% local gate-strap C
+        # V2.5.0: Asymmetric P/N per-finger multipliers at nfin in {2, 4, 6, 8} (relative to nfin=4)
+        # Key multi-fin physics: at equal total fins (N_f * nfin = const), moving nfin 4->6 cuts
+        # total C by ~14.7% and Rd by ~22%, while PMOS per-finger Rg rises ~15% (net +72% total PMOS Rg!)
+        # whereas NMOS per-finger Rg stays flat (~1.01x).
+        "nfin_anchors": {
+            "nmos": {
+                "2": {"rg_dg": 1.18, "rg_sg": 1.14, "rd": 1.38, "rs": 1.32, "c_in_f": 0.72, "c_out_f": 0.74, "c_gd_f": 0.70},
+                "4": {"rg_dg": 1.00, "rg_sg": 1.00, "rd": 1.00, "rs": 1.00, "c_in_f": 1.00, "c_out_f": 1.00, "c_gd_f": 1.00},
+                "6": {"rg_dg": 1.01, "rg_sg": 1.07, "rd": 0.78, "rs": 0.88, "c_in_f": 1.28, "c_out_f": 1.27, "c_gd_f": 1.32},
+                "8": {"rg_dg": 1.10, "rg_sg": 1.16, "rd": 0.63, "rs": 0.67, "c_in_f": 1.63, "c_out_f": 1.62, "c_gd_f": 1.73},
+            },
+            "pmos": {
+                "2": {"rg_dg": 1.15, "rg_sg": 1.12, "rd": 1.38, "rs": 1.32, "c_in_f": 0.72, "c_out_f": 0.74, "c_gd_f": 0.70},
+                "4": {"rg_dg": 1.00, "rg_sg": 1.00, "rd": 1.00, "rs": 1.00, "c_in_f": 1.00, "c_out_f": 1.00, "c_gd_f": 1.00},
+                "6": {"rg_dg": 1.15, "rg_sg": 1.24, "rd": 0.82, "rs": 0.88, "c_in_f": 1.28, "c_out_f": 1.27, "c_gd_f": 1.32},
+                "8": {"rg_dg": 1.36, "rg_sg": 1.47, "rd": 0.66, "rs": 0.66, "c_in_f": 1.63, "c_out_f": 1.62, "c_gd_f": 1.73},
+            },
+        } if is_fin else {},
         "source": "FALLBACK",
     }
+
+
+class PoisonLegacyDict(dict):
+    """
+    V2.5.0 Purity Guard: blocks accidental reads of stale/uncalibrated legacy static parasitic dicts.
+    Only keys explicitly registered in `allowed_keys` (e.g. top-level board decap constants) may be read;
+    any other key raises `RuntimeError` immediately (fail-closed).
+    """
+
+    def __init__(self, allowed_values: Optional[Dict[str, Any]] = None, label: str = "LEGACY_PARASITIC_DICT") -> None:
+        super().__init__()
+        self._allowed = dict(allowed_values or {})
+        self._label = str(label)
+
+    def __getitem__(self, key: str) -> Any:
+        if key in self._allowed:
+            return self._allowed[key]
+        raise RuntimeError(f"[ACS_PURITY_GUARD] Forbidden read of stale {self._label}[{key!r}] — use Unified PDK DB!")
+
+    def get(self, key: str, default: Any = None) -> Any:
+        if key in self._allowed:
+            return self._allowed.get(key, default)
+        raise RuntimeError(f"[ACS_PURITY_GUARD] Forbidden .get({key!r}) on stale {self._label} — use Unified PDK DB!")
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._allowed
+
+
+ACCESS_STYLE_PRESETS: Dict[str, Dict[str, Any]] = {
+    "HORIZONTAL_COMB": {
+        "access_style": "HORIZONTAL_COMB",
+        "label": "Standard End-Fed Horizontal Lower-Metal Comb",
+        "lad_sd": 0.72,
+        "rg_mult": 1.00,
+        "rd_mult": 1.00,
+        "rs_mult": 1.00,
+        "c_in_mult": 1.00,
+        "c_out_mult": 1.00,
+        "local_tc1_scale": 1.00,
+    },
+    "VERTICAL_BAR_VIA": {
+        "access_style": "VERTICAL_BAR_VIA",
+        "label": "Every-Finger Vertical Bar-Via Stack + Dual-End Thick Gate Bus",
+        "lad_sd": 0.93,
+        "rg_mult": 0.84,
+        "rd_mult": 0.42,
+        "rs_mult": 0.56,
+        "c_in_mult": 0.95,
+        "c_out_mult": 0.92,
+        "local_tc1_scale": 0.35,  # tungsten/barrier-dominated vertical vias have ~3x lower TCR than horizontal Cu
+    },
+}
+
+
+def eval_access_style_factors(access_style: str = "HORIZONTAL_COMB") -> Dict[str, Any]:
+    """Resolve physical local-access layout style (HORIZONTAL_COMB vs VERTICAL_BAR_VIA)."""
+    s = str(access_style or "HORIZONTAL_COMB").strip().upper()
+    if "BAR" in s or "VERT" in s or "VIA" in s:
+        return dict(ACCESS_STYLE_PRESETS["VERTICAL_BAR_VIA"])
+    return dict(ACCESS_STYLE_PRESETS["HORIZONTAL_COMB"])
+
+
+def _interp_piecewise_anchors(x: float, xs: Tuple[float, ...], ys: Tuple[float, ...]) -> float:
+    """Pure-stdlib piecewise-linear interpolation clamped smoothly to anchor endpoints."""
+    if x <= xs[0]:
+        return float(ys[0])
+    if x >= xs[-1]:
+        return float(ys[-1])
+    for i in range(len(xs) - 1):
+        if xs[i] <= x <= xs[i + 1]:
+            t = (x - xs[i]) / max(xs[i + 1] - xs[i], 1e-9)
+            return float(ys[i] + t * (ys[i + 1] - ys[i]))
+    return float(ys[-1])
 
 
 def eval_device_geom_scaling(
@@ -512,8 +606,11 @@ def eval_device_geom_scaling(
     f_dg: float = 1.0,
 ) -> Dict[str, float]:
     """
-    Evaluate smooth bilinear multipliers for non-standard (L, nfin, f_dg).
+    Evaluate smooth bilinear + asymmetric P/N multi-nfin multipliers for non-standard (L, nfin, f_dg).
     Guaranteed identically 1.0000 at nominal (L = L_ref, nfin = nfin_ref, f_dg = 1.0).
+    For multi-fin nodes with `nfin_anchors` ({2, 4, 6, 8}), returns BOTH total-width-normalized
+    multipliers (`k_cin`, `k_cout`, `k_rds`) AND exact per-finger anchor ratios (`k_rg_per_finger`,
+    `k_rd_per_finger`, `k_rs_per_finger`, `k_cin_per_finger`, `k_cout_per_finger`, `k_cgd_per_finger`).
     """
     meta = db.get("meta") or {}
     node_nm = float(meta.get("node_nm", 180))
@@ -523,12 +620,6 @@ def eval_device_geom_scaling(
     l_ref = max(float(sc.get("l_ref_nm", node_nm)), 5.0)
     l_eval = float(l_nm) if (l_nm and float(l_nm) > 0.0) else l_ref
     u_l = math.log(max(l_eval, l_ref * 0.5) / l_ref) / math.log(2.0)
-
-    nfin_ref = float(sc.get("nfin_ref", 0.0))
-    if nfin_ref > 0.0 and nfin and int(nfin) > 0:
-        u_fin = (nfin_ref - float(nfin)) / nfin_ref
-    else:
-        u_fin = 0.0
 
     f_dg_c = max(0.0, min(1.0, float(f_dg)))
     rg_dg = float(arch.get("double_gate_rg_mult", 1.0))
@@ -541,10 +632,46 @@ def eval_device_geom_scaling(
     strap_delta = float(sc.get("dg_strap_c_delta", 0.12))
     k_cin_dg = (1.0 - strap_delta) + strap_delta * f_dg_c
 
-    k_rg_geom = max(0.30, (1.0 / (1.0 + float(sc.get("alpha_rg_l", 0.45)) * max(0.0, u_l))) * (1.0 + float(sc.get("beta_rg_fin", 0.0)) * u_fin))
-    k_cin = max(0.55, (1.0 + float(sc.get("alpha_cin_l", 0.10)) * max(0.0, u_l) + float(sc.get("beta_cin_fin", 0.0)) * u_fin) * k_cin_dg)
-    k_cout = max(0.55, 1.0 + float(sc.get("alpha_cout_l", 0.06)) * max(0.0, u_l) + float(sc.get("beta_cout_fin", 0.0)) * u_fin)
-    k_rds = max(0.55, 1.0 + float(sc.get("alpha_rds_l", -0.05)) * max(0.0, u_l) + float(sc.get("beta_rds_fin", 0.0)) * u_fin)
+    nfin_ref = float(sc.get("nfin_ref", 0.0))
+    anchors_all = (sc.get("nfin_anchors") or {}).get("pmos" if is_p else "nmos") or {}
+    use_nfin = float(nfin) if (nfin and int(nfin) > 0) else nfin_ref
+
+    k_rg_pf = 1.0
+    k_rd_pf = 1.0
+    k_rs_pf = 1.0
+    k_cin_pf = 1.0
+    k_cout_pf = 1.0
+    k_cgd_pf = 1.0
+
+    if nfin_ref > 0.0 and use_nfin > 0.0 and len(anchors_all) >= 2:
+        pts = sorted((float(k), v) for k, v in anchors_all.items())
+        xs = tuple(p[0] for p in pts)
+        rg_dg_a = _interp_piecewise_anchors(use_nfin, xs, tuple(float(p[1]["rg_dg"]) for p in pts))
+        rg_sg_a = _interp_piecewise_anchors(use_nfin, xs, tuple(float(p[1]["rg_sg"]) for p in pts))
+        k_rg_pf = f_dg_c * rg_dg_a + (1.0 - f_dg_c) * rg_sg_a
+        k_rd_pf = _interp_piecewise_anchors(use_nfin, xs, tuple(float(p[1]["rd"]) for p in pts))
+        k_rs_pf = _interp_piecewise_anchors(use_nfin, xs, tuple(float(p[1]["rs"]) for p in pts))
+        k_cin_pf = _interp_piecewise_anchors(use_nfin, xs, tuple(float(p[1]["c_in_f"]) for p in pts))
+        k_cout_pf = _interp_piecewise_anchors(use_nfin, xs, tuple(float(p[1]["c_out_f"]) for p in pts))
+        k_cgd_pf = _interp_piecewise_anchors(use_nfin, xs, tuple(float(p[1]["c_gd_f"]) for p in pts))
+        # Normalize per-finger capacity/resistance ratios to unit-width basis (W_finger proportional to nfin/nfin_ref)
+        fin_ratio = max(use_nfin / nfin_ref, 0.25)
+        u_fin_rg = k_rg_pf
+        u_fin_cin = k_cin_pf / fin_ratio
+        u_fin_cout = k_cout_pf / fin_ratio
+        u_fin_rds = k_rd_pf * fin_ratio
+    else:
+        u_fin = (nfin_ref - use_nfin) / nfin_ref if (nfin_ref > 0.0 and use_nfin > 0.0) else 0.0
+        u_fin_rg = 1.0 + float(sc.get("beta_rg_fin", 0.0)) * u_fin
+        u_fin_cin = 1.0 + float(sc.get("beta_cin_fin", 0.0)) * u_fin
+        u_fin_cout = 1.0 + float(sc.get("beta_cout_fin", 0.0)) * u_fin
+        u_fin_rds = 1.0 + float(sc.get("beta_rds_fin", 0.0)) * u_fin
+
+    k_rg_l = 1.0 / (1.0 + float(sc.get("alpha_rg_l", 0.45)) * max(0.0, u_l))
+    k_rg_geom = max(0.30, k_rg_l * u_fin_rg)
+    k_cin = max(0.55, (1.0 + float(sc.get("alpha_cin_l", 0.10)) * max(0.0, u_l)) * u_fin_cin * k_cin_dg)
+    k_cout = max(0.55, (1.0 + float(sc.get("alpha_cout_l", 0.06)) * max(0.0, u_l)) * u_fin_cout)
+    k_rds = max(0.55, (1.0 + float(sc.get("alpha_rds_l", -0.05)) * max(0.0, u_l)) * u_fin_rds)
     return {
         "k_rg": round(k_rg_geom * k_rg_dg, 4),
         "k_rg_geom_only": round(k_rg_geom, 4),
@@ -552,7 +679,208 @@ def eval_device_geom_scaling(
         "k_cin": round(k_cin, 4),
         "k_cout": round(k_cout, 4),
         "k_rds": round(k_rds, 4),
+        "k_rg_per_finger": round(k_rg_pf * k_rg_l, 4),
+        "k_rd_per_finger": round(k_rd_pf, 4),
+        "k_rs_per_finger": round(k_rs_pf, 4),
+        "k_cin_per_finger": round(k_cin_pf * k_cin_dg, 4),
+        "k_cout_per_finger": round(k_cout_pf, 4),
+        "k_cgd_per_finger": round(k_cgd_pf * k_cin_dg, 4),
+        "nfin": int(round(use_nfin)) if use_nfin > 0 else 0,
         "f_dg": round(f_dg_c, 3),
+    }
+
+
+def eval_em_auto_bus_delta(
+    db: Dict[str, Any],
+    i_branch_ma: float,
+    k_trunk: float = 1.0,
+    layer: str = "M4",
+    length_um: float = 12.0,
+    temp_c: float = 110.0,
+    safety_factor: float = 1.4,
+    continuous: bool = False,
+) -> Dict[str, Any]:
+    """
+    V2.5.0 Closed-Loop 110C EM Auto-Bus Widening Feedback:
+    When per-column current `i_branch_ma / k_trunk` exceeds the nominal trunk width's EM limit,
+    smoothly widens the upper trunk bus (`_softplus` in continuous mode) and returns the exact
+    resistance reduction (`r_bus_scale <= 1.0`) and extra ground capacitance (`delta_c_out_ff >= 0.0`).
+    At normal currents within EM budget, returns `dw_um = 0.0, delta_c_out_ff = 0.0, r_bus_scale = 1.0`.
+    """
+    beol = db.get("beol_layers") or {}
+    meta = db.get("meta") or {}
+    node_nm = int(meta.get("node_nm", 28))
+    lyr_key = layer if layer in beol else (list(beol.keys())[min(3, max(0, len(beol) - 1))] if beol else "M1")
+    m = beol.get(lyr_key, {"w_min_um": 0.12, "c_area_ff_um2": 0.025, "j_max_ma_um": 3.5})
+    lyr_idx = list(beol.keys()).index(lyr_key) if lyr_key in beol else 2
+    j_110 = float(m.get("j_max_ma_um") or _default_em_jmax_110c(node_nm, lyr_idx, max(len(beol), 1)))
+    j_eff = j_110 * max(0.55, min(1.85, math.exp(0.015 * (110.0 - float(temp_c)))))
+
+    k_v = max(1.0, float(k_trunk))
+    i_col = abs(float(i_branch_ma)) / k_v
+    w_nom = max(float(m.get("w_min_um", 0.12)) * 3.5, 0.44)
+    w_req = (float(safety_factor) * i_col) / max(j_eff, 0.1)
+    dw = _softplus(w_req - w_nom, beta=8.0) if continuous else max(0.0, w_req - w_nom)
+    if dw <= 1e-4:
+        return {
+            "triggered": False, "layer": lyr_key, "w_nom_um": round(w_nom, 3), "w_eff_um": round(w_nom, 3),
+            "dw_um": 0.0, "delta_c_out_ff": 0.0, "r_bus_scale": 1.0, "i_per_col_ma": round(i_col, 2),
+        }
+    c_area = float(m.get("c_area_ff_um2", 0.025))
+    dc_out = k_v * max(1.0, float(length_um)) * c_area * dw
+    r_scale = w_nom / (w_nom + dw)
+    return {
+        "triggered": True,
+        "layer": lyr_key,
+        "w_nom_um": round(w_nom, 3),
+        "w_eff_um": round(w_nom + dw, 3),
+        "dw_um": round(dw, 3),
+        "delta_c_out_ff": round(dc_out, 3),
+        "r_bus_scale": round(r_scale, 4),
+        "i_per_col_ma": round(i_col, 2),
+    }
+
+
+def eval_vg_diff_load_parasitics(
+    db: Dict[str, Any],
+    r_base_stripes: int = 6,
+    zq_stripes: Tuple[int, ...] = (8, 4, 2, 1),
+    sw_total_w_um: float = 24.0,
+    s_diff_um: float = 1.20,
+    n_towers: int = 2,
+    temp_c: float = 110.0,
+    corner: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    V2.5.0 Differential Center Virtual-Ground Single-Switch Load (`RLOAD_VG_DIFF`) vs
+    Conventional Single-Ended RF-Node Switch Load parasitic comparison.
+    Places switches at the 0 mV AC differential virtual ground (OUTP -- R/2 -- M_sw -- R/2 -- OUTN),
+    shielding switch drain capacitance from the hot RF output while explicitly counting 2x odd-mode
+    differential lateral coupling C_OUTP_OUTN from the DB's BEOL stack.
+    """
+    active_db = derive_db_at_corner(db, corner) if corner else db
+    beol = active_db.get("beol_layers") or {}
+    dev_loc = active_db.get("device_local") or {}
+    nm = dev_loc.get("nmos") or {}
+    r_dl = dev_loc.get("resistor") or {}
+    bus_lyr = "M4" if "M4" in beol else ("M3" if "M3" in beol else next(iter(beol.keys()), "M1"))
+    bm = beol.get(bus_lyr, {"c_lat_a_ff_um": 0.08, "c_lat_alpha": 0.85, "c_lat_b_ff_um": 0.006, "c_area_ff_um2": 0.025, "c_fringe_ff_um": 0.045})
+
+    n_tot_stripes = max(1, int(r_base_stripes) + sum(int(x) for x in zq_stripes))
+    c_res_seg = float(r_dl.get("c_sub_ff_um2", 0.20)) * 0.60  # per stripe RF-end capacitance (fF)
+    c_sw_d_per_um = float(nm.get("c_gd_ff_um", 0.14)) + float(nm.get("c_ds_ff_um", 0.08)) + float(nm.get("c_db_ff_um", 0.12))
+    c_sw_tot = c_sw_d_per_um * max(1.0, float(sw_total_w_um))
+
+    w_span_um = 8.0 + 0.35 * n_tot_stripes
+    c_bus_gnd = w_span_um * (float(bm.get("c_area_ff_um2", 0.025)) * 0.45 + 2.0 * float(bm.get("c_fringe_ff_um", 0.045)))
+    sp = max(0.25, float(s_diff_um))
+    c_cpl_pn = 0.65 * w_span_um * (float(bm.get("c_lat_a_ff_um", 0.08)) / (sp ** float(bm.get("c_lat_alpha", 0.85))) + float(bm.get("c_lat_b_ff_um", 0.006)))
+
+    # Conventional RF-node switch: full switch C sits directly on hot OUTP/OUTN!
+    c_rf_conv_arm = n_tot_stripes * c_res_seg + c_bus_gnd + c_sw_tot
+    # Center virtual-ground single switch: M_sw sits behind R/2 -> only ~12% feeds through at RF, + 2x odd-mode C_OUTP_OUTN
+    c_rf_vg_gnd_arm = n_tot_stripes * c_res_seg + c_bus_gnd + 0.12 * c_sw_tot
+    c_rf_vg_eff_arm = c_rf_vg_gnd_arm + 2.0 * c_cpl_pn
+    c_saved_ff = c_rf_conv_arm - c_rf_vg_eff_arm
+    c_saved_pct = round(100.0 * c_saved_ff / max(c_rf_conv_arm, 1e-6), 2)
+    vbus = eval_multitower_vbus_r(active_db, n_towers=n_towers, temp_c=temp_c)
+    return {
+        "ok": True,
+        "corner": normalize_beol_corner((active_db.get("meta") or {}).get("corner", "TYPICAL")),
+        "temp_c": round(float(temp_c), 1),
+        "n_tot_stripes_per_arm": n_tot_stripes,
+        "c_rf_conventional_arm_ff": round(c_rf_conv_arm, 3),
+        "c_rf_vg_gnd_arm_ff": round(c_rf_vg_gnd_arm, 3),
+        "c_cpl_outp_outn_ff": round(c_cpl_pn, 3),
+        "c_rf_vg_eff_diff_arm_ff": round(c_rf_vg_eff_arm, 3),
+        "hot_node_c_saved_ff": round(c_saved_ff, 3),
+        "hot_node_c_saved_pct": c_saved_pct,
+        "vbus_r_ohm": vbus["r_vbus_temp_ohm"],
+        "summary": (
+            f"中心虚地单开关 RLOAD_VG_DIFF（{n_tot_stripes} 条/臂 · 间距 {sp:.2f}µm）："
+            f"热节点有效容 {c_rf_conv_arm:.2f} -> {c_rf_vg_eff_arm:.2f} fF（含 2×奇模 C_pn={c_cpl_pn:.2f} fF），"
+            f"削减开关热端寄生 {c_saved_ff:+.2f} fF ({c_saved_pct:+.1f}%)。"
+        ),
+    }
+
+
+def calibrate_dual_temp_tcr_from_spfs(
+    db: Dict[str, Any],
+    spf_cold: str,
+    spf_hot: str,
+    temp_cold_c: float = 25.0,
+    temp_hot_c: float = 110.0,
+) -> Dict[str, Any]:
+    """
+    V2.5.0 Dual-Temperature Test-Key TCR Decoupler (e.g. 25C + 110C .spf pair):
+    Directly extracts separate measured `tc1` for local MOL/Bar-Via active contacts vs
+    upper Cu BEOL metal lines, and verifies BEOL capacitance temperature drift `tc1_cap ~ 0.0`.
+    """
+    dt = float(temp_hot_c) - float(temp_cold_c)
+    if abs(dt) < 10.0:
+        raise ValueError("temp_hot_c and temp_cold_c must differ by at least 10 C")
+    out_db = json.loads(json.dumps(db))
+    p_cold = _parse_spf_devices_and_graph(spf_cold)
+    p_hot = _parse_spf_devices_and_graph(spf_hot)
+
+    def _tc1(r_c: float, r_h: float) -> Optional[float]:
+        if r_c <= 0.01 or r_h <= 0.01:
+            return None
+        return round((r_h / r_c - 1.0) / dt, 6)
+
+    measured: Dict[str, float] = {}
+    # 1. Local active MOL/via TCR from TK_MOS_NMOS/PMOS_W32_NF16_{G,D,S}
+    for kind in ("nmos", "pmos"):
+        for term, key_out in (("G", f"tc1_local_rg_{kind[0]}"), ("D", f"tc1_local_rd_{kind[0]}"), ("S", f"tc1_local_rs_{kind[0]}")):
+            net = f"TK_MOS_{kind.upper()}_W32_NF16_{term}"
+            rc = _net_p2p_resistance(p_cold["net_res"].get(net, []))
+            rh = _net_p2p_resistance(p_hot["net_res"].get(net, []))
+            v = _tc1(rc, rh)
+            if v is not None:
+                measured[key_out] = v
+        # Store average local MOL tc1 back into device_local
+        vals = [measured[k] for k in (f"tc1_local_rg_{kind[0]}", f"tc1_local_rd_{kind[0]}", f"tc1_local_rs_{kind[0]}") if k in measured]
+        if vals:
+            out_db["device_local"][kind]["tc1_per_c"] = round(sum(vals) / len(vals), 6)
+            out_db["device_local"][kind]["tc2_per_c2"] = 0.0
+            out_db["device_local"][kind]["tc_source"] = "DUAL_TEMP_SPF"
+
+    # 2. BEOL copper metal TCR from TK_ML_<M>_L100_W1
+    beol_tcs = []
+    cap_drifts = []
+    for lyr in list((out_db.get("beol_layers") or {}).keys()):
+        net = f"TK_ML_{lyr}_L100_W1"
+        rc = _net_p2p_resistance(p_cold["net_res"].get(net, []))
+        rh = _net_p2p_resistance(p_hot["net_res"].get(net, []))
+        v = _tc1(rc, rh)
+        if v is not None:
+            measured[f"tc1_beol_{lyr}"] = v
+            beol_tcs.append(v)
+            out_db["beol_layers"][lyr]["tc1_per_c"] = v
+            out_db["beol_layers"][lyr]["tc_source"] = "DUAL_TEMP_SPF"
+        cc = p_cold["net_c_gnd"].get(net, 0.0)
+        ch = p_hot["net_c_gnd"].get(net, 0.0)
+        if cc > 0.1 and ch > 0.1:
+            cap_drifts.append(abs(ch - cc) / cc / dt)
+
+    measured["tc1_cap_measured"] = round(sum(cap_drifts) / len(cap_drifts), 6) if cap_drifts else 0.0
+    local_avg = round(sum(v for k, v in measured.items() if k.startswith("tc1_local_")) / max(1, sum(1 for k in measured if k.startswith("tc1_local_"))), 6)
+    beol_avg = round(sum(beol_tcs) / len(beol_tcs), 6) if beol_tcs else 0.0
+    out_db["meta"]["dual_temp_tcr_calibrated"] = True
+    out_db["meta"]["frozen_sha256"] = _compute_db_sha256(out_db)
+    return {
+        "ok": True,
+        "temp_cold_c": float(temp_cold_c),
+        "temp_hot_c": float(temp_hot_c),
+        "measured_tc1": measured,
+        "local_mol_tc1_avg": local_avg,
+        "beol_metal_tc1_avg": beol_avg,
+        "beol_to_local_tcr_ratio": round(beol_avg / max(local_avg, 1e-6), 2) if local_avg > 0 else None,
+        "db": out_db,
+        "summary": (
+            f"双温 ({temp_cold_c:.0f}→{temp_hot_c:.0f}°C) TCR 解耦完成：局部 MOL/通孔均值 {local_avg:.6f}/°C vs "
+            f"上层金属均值 {beol_avg:.6f}/°C（比值 {beol_avg / max(local_avg, 1e-6):.1f}×），电容温漂 {measured['tc1_cap_measured']:.6f}/°C。"
+        ),
     }
 
 
@@ -736,12 +1064,17 @@ def recommend_gbw_optimal_geometry(
     temp_c: float = 110.0,
     corner: Optional[str] = None,
     top_n: int = 6,
+    layout_access_style: str = "HORIZONTAL_COMB",
+    sweep_nfin: bool = False,
+    nfin_candidates: Optional[List[int]] = None,
+    em_auto_bus: bool = True,
 ) -> Dict[str, Any]:
     """
-    V2.4.0 GBW-Optimal tau_sum Geometry Advisor (0 mW extra power).
-    At fixed total active width W_tot = n_fingers_per_dev * wf_um, sweeps legal brick-wall
-    (K_trunk, m_col, nf_col) and double-gate/single-gate mixes (ALL_DG, PM_DG_NM_SG, ALL_SG)
-    minimizing the open-circuit time constant:
+    V2.5.0 GBW-Optimal tau_sum Geometry Advisor (0 mW extra power).
+    At fixed total active width / total fin count (0 mW extra power), sweeps legal brick-wall
+    (K_trunk, m_col, nf_col), double-gate/single-gate mixes (ALL_DG, PM_DG_NM_SG, ALL_SG),
+    optional access style (HORIZONTAL_COMB vs VERTICAL_BAR_VIA), and optional multi-nfin
+    (nfin in {2, 4, 6, 8} on <=16nm nodes) with closed-loop 110C EM bus feedback, minimizing:
         tau_sum = R_drv * (C_IN + Av * C_GD) + R_g_eff * C_gg_int + (R_load + R_d_ac) * C_OUT
     """
     active_db = derive_db_at_corner(db, corner) if corner else db
@@ -755,12 +1088,23 @@ def recommend_gbw_optimal_geometry(
     mid_lyr = "M3" if "M3" in beol else ("M2" if "M2" in beol else next(iter(beol.keys()), "M1"))
     mid_m = beol.get(mid_lyr, {"w_min_um": 0.12, "r_sq_ohm": 0.4})
 
-    nf_tot = max(8, int(n_fingers_per_dev))
+    nf_tot_nom = max(8, int(n_fingers_per_dev))
     wf_u = max(0.15, float(wf_um))
-    w_tot = nf_tot * wf_u
+    w_tot = nf_tot_nom * wf_u
     topo = str(topology or "cmos_comp").lower()
     is_comp = topo in ("cmos_comp", "push_pull", "inv_tia", "complementary")
     i_br = max(0.1, float(i_branch_ma))
+
+    # Access-style options (single style or AUTO comparing HORIZONTAL_COMB vs VERTICAL_BAR_VIA)
+    acc_req = str(layout_access_style or "HORIZONTAL_COMB").strip().upper()
+    acc_list = ["HORIZONTAL_COMB", "VERTICAL_BAR_VIA"] if acc_req == "AUTO" else [acc_req]
+
+    # Multi-nfin options at constant total active fin count (0 mW extra power!)
+    is_fin_node = node_nm <= 16
+    if sweep_nfin and is_fin_node:
+        nfin_opts = [int(x) for x in (nfin_candidates or [2, 4, 6, 8]) if int(x) >= 2]
+    else:
+        nfin_opts = [4] if is_fin_node else [0]
 
     # Legal schemes to compare at fixed W_tot (0 mW extra power!)
     if is_comp:
@@ -776,111 +1120,148 @@ def recommend_gbw_optimal_geometry(
         ]
 
     # Candidate K_trunk & column multiplier splits
-    k_opts = [1, 2, 3] if nf_tot >= 48 else [1, 2]
-    if nf_tot >= 180 or i_br >= 20.0:
+    k_opts = [1, 2, 3] if nf_tot_nom >= 48 else [1, 2]
+    if nf_tot_nom >= 180 or i_br >= 20.0:
         k_opts = [1, 2, 3, 4]
 
     cands: List[Dict[str, Any]] = []
-    for k in k_opts:
-        for m_col in (2, 4, 8):
-            m_eff = k * m_col
-            if m_eff > nf_tot // 2:
-                continue
-            nf_col = max(2.0, nf_tot / float(m_eff))
-            tf = unified_trunk_factors(float(k), float(m_eff))
-            # Check trunk EM feasibility (one trunk carries i_br / k)
-            trunk_w = max(float(mid_m.get("w_min_um", 0.12)) * 3.5, 0.45)
-            em_chk = audit_em_and_irdrop_110c(
-                active_db, i_dc_ma=i_br / float(k), width_um=trunk_w,
-                layer=mid_lyr, length_um=max(8.0, 4.5 * m_col), temp_c=temp_c, safety_factor=1.2,
-            )
-            for sch_name, f_dg_p, f_dg_n in schemes:
-                sc_n = eval_device_geom_scaling(active_db, is_p=False, l_nm=node_nm, f_dg=f_dg_n)
-                sc_p = eval_device_geom_scaling(active_db, is_p=True, l_nm=node_nm, f_dg=f_dg_p)
+    for acc_name in acc_list:
+        acc = eval_access_style_factors(acc_name)
+        for nfin_c in nfin_opts:
+            # Constant total active fins = nf_tot_nom * 4 -> finger count scales inversely with nfin!
+            fin_scale = (4.0 / float(nfin_c)) if (is_fin_node and nfin_c > 0) else 1.0
+            nf_tot = max(8, int(round(nf_tot_nom * fin_scale)))
+            for k in k_opts:
+                for m_col in (2, 4, 8):
+                    m_eff = k * m_col
+                    if m_eff > nf_tot // 2:
+                        continue
+                    nf_col = max(2.0, nf_tot / float(m_eff))
+                    tf = unified_trunk_factors(float(k), float(m_eff))
+                    # Check trunk EM feasibility + closed-loop EM bus auto-widening
+                    trunk_w = max(float(mid_m.get("w_min_um", 0.12)) * 3.5, 0.45)
+                    em_chk = audit_em_and_irdrop_110c(
+                        active_db, i_dc_ma=i_br / float(k), width_um=trunk_w,
+                        layer=mid_lyr, length_um=max(8.0, 4.5 * m_col), temp_c=temp_c, safety_factor=1.2,
+                    )
+                    em_bus = eval_em_auto_bus_delta(
+                        active_db, i_branch_ma=i_br, k_trunk=float(k), layer=mid_lyr,
+                        length_um=max(8.0, 4.5 * m_col), temp_c=temp_c, safety_factor=1.4,
+                    ) if em_auto_bus else {"delta_c_out_ff": 0.0, "r_bus_scale": 1.0, "triggered": False}
+                    for sch_name, f_dg_p, f_dg_n in schemes:
+                        sc_n = eval_device_geom_scaling(active_db, is_p=False, l_nm=node_nm, nfin=nfin_c, f_dg=f_dg_n)
+                        sc_p = eval_device_geom_scaling(active_db, is_p=True, l_nm=node_nm, nfin=nfin_c, f_dg=f_dg_p)
 
-                # Base local capacitances (fF)
-                c_in_n = (float(nm.get("c_gd_ff_um", 0.14)) + float(nm.get("c_gs_ff_um", 0.16)) + float(nm.get("c_gb_ff_um", 0.02))) * w_tot * sc_n["k_cin"]
-                c_gd_n = float(nm.get("c_gd_ff_um", 0.14)) * w_tot * sc_n["k_cin"]
-                c_out_n = (float(nm.get("c_gd_ff_um", 0.14)) + float(nm.get("c_ds_ff_um", 0.08)) + float(nm.get("c_db_ff_um", 0.12))) * w_tot
+                        # At constant total fins, per-finger ratio * (nf_tot / nf_tot_nom) = exact multi-nfin total C!
+                        c_in_n_mult = (fin_scale * sc_n["k_cin_per_finger"]) if (is_fin_node and nfin_c > 0) else sc_n["k_cin"]
+                        c_gd_n_mult = (fin_scale * sc_n["k_cgd_per_finger"]) if (is_fin_node and nfin_c > 0) else sc_n["k_cin"]
+                        c_out_n_mult = (fin_scale * sc_n["k_cout_per_finger"]) if (is_fin_node and nfin_c > 0) else sc_n["k_cout"]
+                        rg_n_fin_mult = ((1.0 / fin_scale) * sc_n["k_rg_per_finger"] * sc_n["k_rg_dg_only"]) if (is_fin_node and nfin_c > 0) else sc_n["k_rg"]
+                        rd_n_fin_mult = ((1.0 / fin_scale) * sc_n["k_rd_per_finger"]) if (is_fin_node and nfin_c > 0) else sc_n["k_rds"]
 
-                if is_comp:
-                    c_in_p = (float(pm.get("c_gd_ff_um", 0.15)) + float(pm.get("c_gs_ff_um", 0.17)) + float(pm.get("c_gb_ff_um", 0.02))) * w_tot * sc_p["k_cin"]
-                    c_gd_p = float(pm.get("c_gd_ff_um", 0.15)) * w_tot * sc_p["k_cin"]
-                    c_out_p = (float(pm.get("c_gd_ff_um", 0.15)) + float(pm.get("c_ds_ff_um", 0.09)) + float(pm.get("c_db_ff_um", 0.13))) * w_tot
-                else:
-                    c_in_p = c_gd_p = c_out_p = 0.0
+                        c_in_n = (float(nm.get("c_gd_ff_um", 0.14)) + float(nm.get("c_gs_ff_um", 0.16)) + float(nm.get("c_gb_ff_um", 0.02))) * w_tot * c_in_n_mult * acc["c_in_mult"]
+                        c_gd_n = float(nm.get("c_gd_ff_um", 0.14)) * w_tot * c_gd_n_mult
+                        c_out_n = (float(nm.get("c_gd_ff_um", 0.14)) + float(nm.get("c_ds_ff_um", 0.08)) + float(nm.get("c_db_ff_um", 0.12))) * w_tot * c_out_n_mult * acc["c_out_mult"]
 
-                # Brick-wall aspect-ratio & cross-column bus penalties:
-                # Longer columns (high nf_col) raise gate-feed RC; extra columns (high K) add horizontal trunk bridge C!
-                col_len_pen = 1.0 + 0.045 * max(0.0, (nf_col - 8.0) / 8.0)
-                shared_rail_relief = max(0.84, 1.0 - 0.025 * min(tf["shared_rails"], 6.0))
-                c_in_tot = (c_in_n + c_in_p) * (1.0 + tf["c_trunk_extra_frac"]) * (1.0 + 0.02 * (m_col - 2))
-                c_gd_tot = c_gd_n + c_gd_p
-                c_out_tot = (c_out_n + c_out_p) * shared_rail_relief * (1.0 + 0.85 * tf["c_trunk_extra_frac"])
+                        if is_comp:
+                            c_in_p_mult = (fin_scale * sc_p["k_cin_per_finger"]) if (is_fin_node and nfin_c > 0) else sc_p["k_cin"]
+                            c_gd_p_mult = (fin_scale * sc_p["k_cgd_per_finger"]) if (is_fin_node and nfin_c > 0) else sc_p["k_cin"]
+                            c_out_p_mult = (fin_scale * sc_p["k_cout_per_finger"]) if (is_fin_node and nfin_c > 0) else sc_p["k_cout"]
+                            rg_p_fin_mult = ((1.0 / fin_scale) * sc_p["k_rg_per_finger"] * sc_p["k_rg_dg_only"]) if (is_fin_node and nfin_c > 0) else sc_p["k_rg"]
+                            rd_p_fin_mult = ((1.0 / fin_scale) * sc_p["k_rd_per_finger"]) if (is_fin_node and nfin_c > 0) else sc_p["k_rds"]
+                            c_in_p = (float(pm.get("c_gd_ff_um", 0.15)) + float(pm.get("c_gs_ff_um", 0.17)) + float(pm.get("c_gb_ff_um", 0.02))) * w_tot * c_in_p_mult * acc["c_in_mult"]
+                            c_gd_p = float(pm.get("c_gd_ff_um", 0.15)) * w_tot * c_gd_p_mult
+                            c_out_p = (float(pm.get("c_gd_ff_um", 0.15)) + float(pm.get("c_ds_ff_um", 0.09)) + float(pm.get("c_db_ff_um", 0.13))) * w_tot * c_out_p_mult * acc["c_out_mult"]
+                        else:
+                            c_in_p = c_gd_p = c_out_p = 0.0
+                            rg_p_fin_mult = rd_p_fin_mult = 1.0
 
-                # Effective gate & drain resistances at temp_c (Ohm)
-                tc1_n = float(nm.get("tc1_per_c", 0.0018))
-                tc2_n = float(nm.get("tc2_per_c2", -3.5e-7))
-                rg_n_25 = float(nm.get("k_rg_ohm_um", 360.0)) * (wf_u / max(w_tot, 0.2)) * 0.25 * sc_n["k_rg"] * col_len_pen
-                rg_n_t = resistance_at_temp(rg_n_25, temp_c, tc1_n, tc2_n)
-                if is_comp:
-                    rg_p_25 = float(pm.get("k_rg_ohm_um", 420.0)) * (wf_u / max(w_tot, 0.2)) * 0.25 * sc_p["k_rg"] * col_len_pen
-                    rg_p_t = resistance_at_temp(rg_p_25, temp_c, tc1_n, tc2_n)
-                    # Parallel-weighted effective input gate resistance seen by common input node
-                    rg_eff_t = (rg_n_t * c_in_n + rg_p_t * c_in_p) / max(c_in_n + c_in_p, 1e-6)
-                    rd_25 = 0.5 * (float(nm.get("k_rd_ohm_um", 42.0)) + float(pm.get("k_rd_ohm_um", 48.0))) / max(w_tot, 0.2) * tf["r_trunk_mult"]
-                else:
-                    rg_eff_t = rg_n_t
-                    rd_25 = float(nm.get("k_rd_ohm_um", 42.0)) / max(w_tot, 0.2) * tf["r_trunk_mult"]
-                rd_t = resistance_at_temp(rd_25, temp_c, tc1_n, tc2_n)
+                        col_len_pen = 1.0 + 0.045 * max(0.0, (nf_col - 8.0) / 8.0)
+                        shared_rail_relief = max(0.84, 1.0 - 0.025 * min(tf["shared_rails"], 6.0))
+                        c_in_tot = (c_in_n + c_in_p) * (1.0 + tf["c_trunk_extra_frac"]) * (1.0 + 0.02 * (m_col - 2))
+                        c_gd_tot = c_gd_n + c_gd_p
+                        c_out_tot = (c_out_n + c_out_p) * shared_rail_relief * (1.0 + 0.85 * tf["c_trunk_extra_frac"]) + float(em_bus["delta_c_out_ff"])
 
-                # Open-circuit time constant sum tau_sum (ps) [fF * Ohm * 1e-3 = ps]
-                tau_in_ps = float(r_drv_ohm) * (c_in_tot + float(av_mag) * c_gd_tot) * 1e-3
-                tau_rg_ps = rg_eff_t * (c_in_n + c_in_p) * 1e-3
-                tau_out_ps = (float(r_load_ohm) + rd_t) * c_out_tot * 1e-3
-                tau_sum_ps = tau_in_ps + tau_rg_ps + tau_out_ps
-                gbw_est_ghz = 1000.0 / max(2.0 * math.pi * tau_sum_ps, 1e-3)
+                        tc1_n = float(nm.get("tc1_per_c", 0.00055 if is_fin_node else 0.0018)) * acc["local_tc1_scale"]
+                        tc2_n = float(nm.get("tc2_per_c2", 0.0 if is_fin_node else -3.5e-7))
+                        rg_n_25 = float(nm.get("k_rg_ohm_um", 360.0)) * (wf_u / max(w_tot, 0.2)) * 0.25 * rg_n_fin_mult * col_len_pen * acc["rg_mult"]
+                        rg_n_t = resistance_at_temp(rg_n_25, temp_c, tc1_n, tc2_n)
+                        if is_comp:
+                            tc1_p = float(pm.get("tc1_per_c", 0.00055 if is_fin_node else 0.0018)) * acc["local_tc1_scale"]
+                            tc2_p = float(pm.get("tc2_per_c2", 0.0 if is_fin_node else -3.5e-7))
+                            rg_p_25 = float(pm.get("k_rg_ohm_um", 420.0)) * (wf_u / max(w_tot, 0.2)) * 0.25 * rg_p_fin_mult * col_len_pen * acc["rg_mult"]
+                            rg_p_t = resistance_at_temp(rg_p_25, temp_c, tc1_p, tc2_p)
+                            rg_eff_t = (rg_n_t * c_in_n + rg_p_t * c_in_p) / max(c_in_n + c_in_p, 1e-6)
+                            rd_25 = 0.5 * (float(nm.get("k_rd_ohm_um", 42.0)) * rd_n_fin_mult + float(pm.get("k_rd_ohm_um", 48.0)) * rd_p_fin_mult) / max(w_tot, 0.2) * tf["r_trunk_mult"] * acc["rd_mult"] * float(em_bus["r_bus_scale"])
+                        else:
+                            rg_eff_t = rg_n_t
+                            rd_25 = float(nm.get("k_rd_ohm_um", 42.0)) * rd_n_fin_mult / max(w_tot, 0.2) * tf["r_trunk_mult"] * acc["rd_mult"] * float(em_bus["r_bus_scale"])
+                        rd_t = resistance_at_temp(rd_25, temp_c, tc1_n, tc2_n)
 
-                cands.append({
-                    "k_trunk": k,
-                    "m_col": m_col,
-                    "nf_col": round(nf_col, 1),
-                    "scheme": sch_name,
-                    "f_dg_pmos": f_dg_p,
-                    "f_dg_nmos": f_dg_n,
-                    "em_ok": em_chk["status"] != "FAIL",
-                    "em_margin_x": em_chk["em_margin_x"],
-                    "c_in_ff": round(c_in_tot, 2),
-                    "c_out_ff": round(c_out_tot, 2),
-                    "r_g_eff_ohm": round(rg_eff_t, 2),
-                    "r_d_eff_ohm": round(rd_t, 2),
-                    "tau_in_ps": round(tau_in_ps, 3),
-                    "tau_rg_ps": round(tau_rg_ps, 3),
-                    "tau_out_ps": round(tau_out_ps, 3),
-                    "tau_sum_ps": round(tau_sum_ps, 3),
-                    "est_bw_ghz": round(gbw_est_ghz, 2),
-                })
+                        # When sweeping nfin at constant total fins (0 mW), include constant silicon intrinsic C_gg_int
+                        # & C_dd_int so the real BSIM-CMG + BEOL tradeoff (PMOS Rg surge vs BEOL C relief) is exact!
+                        c_gg_int_n = (0.92 * w_tot) if (sweep_nfin and is_fin_node) else 0.0
+                        c_gg_int_p = (1.12 * w_tot) if (sweep_nfin and is_fin_node and is_comp) else 0.0
+                        c_dd_int_tot = (0.25 * w_tot * (2.0 if is_comp else 1.0)) if (sweep_nfin and is_fin_node) else 0.0
+                        av_f = float(av_mag)
+                        tau_in_ps = float(r_drv_ohm) * (c_in_tot + c_gg_int_n + c_gg_int_p + av_f * c_gd_tot) * 1e-3
+                        tau_rg_ps = (
+                            rg_n_t * (c_in_n + c_gg_int_n + 0.30 * av_f * c_gd_n)
+                            + (rg_p_t * (c_in_p + c_gg_int_p + 0.30 * av_f * c_gd_p) if is_comp else 0.0)
+                        ) * 1e-3
+                        tau_out_ps = (float(r_load_ohm) + rd_t) * (c_out_tot + c_dd_int_tot) * 1e-3
+                        tau_sum_ps = tau_in_ps + tau_rg_ps + tau_out_ps
+                        gbw_est_ghz = 1000.0 / max(2.0 * math.pi * tau_sum_ps, 1e-3)
+
+                        cands.append({
+                            "access_style": acc["access_style"],
+                            "nfin": nfin_c,
+                            "nf_eff": nf_tot,
+                            "k_trunk": k,
+                            "m_col": m_col,
+                            "nf_col": round(nf_col, 1),
+                            "scheme": sch_name,
+                            "f_dg_pmos": f_dg_p,
+                            "f_dg_nmos": f_dg_n,
+                            "em_ok": em_chk["status"] != "FAIL" or bool(em_bus["triggered"]),
+                            "em_auto_widened": bool(em_bus["triggered"]),
+                            "em_margin_x": em_chk["em_margin_x"],
+                            "c_in_ff": round(c_in_tot, 2),
+                            "c_out_ff": round(c_out_tot, 2),
+                            "r_g_eff_ohm": round(rg_eff_t, 2),
+                            "r_d_eff_ohm": round(rd_t, 2),
+                            "tau_in_ps": round(tau_in_ps, 3),
+                            "tau_rg_ps": round(tau_rg_ps, 3),
+                            "tau_out_ps": round(tau_out_ps, 3),
+                            "tau_sum_ps": round(tau_sum_ps, 3),
+                            "est_bw_ghz": round(gbw_est_ghz, 2),
+                        })
 
     # Prefer EM-safe candidates first, then lowest tau_sum_ps
     cands.sort(key=lambda x: (0 if x["em_ok"] else 1, x["tau_sum_ps"]))
     best = cands[0] if cands else {}
-    baseline = next((c for c in cands if c["k_trunk"] == 1 and c["scheme"] == "ALL_DG"), cands[-1] if cands else {})
+    baseline = next(
+        (c for c in cands if c["k_trunk"] == 1 and c["scheme"] == "ALL_DG" and c["access_style"] == "HORIZONTAL_COMB" and (not is_fin_node or c["nfin"] == 4)),
+        next((c for c in cands if c["k_trunk"] == 1 and c["scheme"] == "ALL_DG"), cands[-1] if cands else {}),
+    )
     bw_gain_pct = round(((best.get("est_bw_ghz", 0.0) - baseline.get("est_bw_ghz", 1.0)) / max(baseline.get("est_bw_ghz", 1.0), 1e-6)) * 100.0, 2) if best and baseline else 0.0
+    nfin_note = f" · 最优 nfin={best.get('nfin')}" if (sweep_nfin and is_fin_node) else ""
+    acc_note = f" · {best.get('access_style')}" if acc_req == "AUTO" else ""
 
     if best.get("scheme") == "ALL_DG":
         insight = (
-            f"低驱动内阻区（R_drv={r_drv_ohm:.0f}Ω）：内部栅阻项 τ_Rg 占主导，推荐 ALL_DG（双端打栅压低 R_g={best['r_g_eff_ohm']}Ω），"
-            f"0 mW 额外功耗下估算带宽 {best['est_bw_ghz']} GHz。"
+            f"低驱动内阻区（R_drv={r_drv_ohm:.0f}Ω{nfin_note}{acc_note}）：内部栅阻项 τ_Rg 占主导，推荐 ALL_DG（压低 R_g={best['r_g_eff_ohm']}Ω），"
+            f"0 mW 额外功耗下估算带宽 {best['est_bw_ghz']} GHz（较基准 {bw_gain_pct:+.1f}%）。"
         )
     elif best.get("scheme") == "PM_DG_NM_SG":
         insight = (
-            f"中高驱动内阻区（R_drv={r_drv_ohm:.0f}Ω）：输入电容项 R_drv·C_IN 占主导，推荐 PM_DG_NM_SG（PMOS 双端打栅护 R_g、NMOS 单端打栅削减 C_IN={best['c_in_ff']}fF），"
-            f"相比朴素 K=1 ALL_DG 在 0 mW 额外功耗下带宽提升 {bw_gain_pct:+.1f}%。"
+            f"中高驱动内阻区（R_drv={r_drv_ohm:.0f}Ω{nfin_note}{acc_note}）：输入电容项 R_drv·C_IN 占主导，推荐 PM_DG_NM_SG（PMOS 双端打栅护 R_g、NMOS 单端打栅削减 C_IN={best['c_in_ff']}fF），"
+            f"相比基准 K=1 ALL_DG 在 0 mW 额外功耗下带宽提升 {bw_gain_pct:+.1f}%。"
         )
     else:
         insight = (
-            f"极高驱动内阻区（R_drv={r_drv_ohm:.0f}Ω）：R_drv·C_IN 绝对主导，推荐 ALL_SG（双管单端打栅最小化 C_IN={best['c_in_ff']}fF），"
-            f"相比朴素 K=1 ALL_DG 带宽提升 {bw_gain_pct:+.1f}%。"
+            f"高驱动内阻区（R_drv={r_drv_ohm:.0f}Ω{nfin_note}{acc_note}）：R_drv·C_IN 主导，推荐 ALL_SG（最小化 C_IN={best['c_in_ff']}fF），"
+            f"相比基准 K=1 ALL_DG 在 0 mW 额外功耗下带宽提升 {bw_gain_pct:+.1f}%。"
         )
 
     return {
@@ -888,7 +1269,9 @@ def recommend_gbw_optimal_geometry(
         "corner": c_norm,
         "temp_c": round(float(temp_c), 1),
         "topology": topo,
-        "n_fingers_per_dev": nf_tot,
+        "layout_access_style": acc_req,
+        "sweep_nfin": bool(sweep_nfin and is_fin_node),
+        "n_fingers_per_dev": nf_tot_nom,
         "w_tot_um": round(w_tot, 2),
         "r_drv_ohm": round(float(r_drv_ohm), 2),
         "r_load_ohm": round(float(r_load_ohm), 2),
@@ -1211,14 +1594,18 @@ def build_default_unified_db(pdk_id: str = "180nm", corner: str = "TYPICAL") -> 
             "tnom_c": 25.0,
             "source": "FALLBACK",
         }
+    # Node-aware MOL/via local contact TCR (tungsten/barrier-dominated at <=28nm is 3x-6x lower than upper Cu!)
+    loc_tc1_n = 0.00055 if node_nm <= 16 else (0.00095 if node_nm <= 28 else (0.00140 if node_nm <= 45 else 0.00180))
+    loc_tc1_p = 0.00045 if node_nm <= 16 else (0.00085 if node_nm <= 28 else (0.00135 if node_nm <= 45 else 0.00180))
+    loc_tc2 = 0.0 if node_nm <= 28 else -3.5e-7
     dev = {
         "nmos": {
             **{k: round(v * (cf["dev_c"] if k.startswith("c_") else cf["dev_r"]), 4) for k, v in spec["nmos"].items()},
-            "tc1_per_c": 0.0018, "tc2_per_c2": -3.5e-7, "tnom_c": 25.0, "source": "FALLBACK",
+            "tc1_per_c": loc_tc1_n, "tc2_per_c2": loc_tc2, "tc1_cap_per_c": 0.0, "tnom_c": 25.0, "source": "FALLBACK",
         },
         "pmos": {
             **{k: round(v * (cf["dev_c"] if k.startswith("c_") else cf["dev_r"]), 4) for k, v in spec["pmos"].items()},
-            "tc1_per_c": 0.0018, "tc2_per_c2": -3.5e-7, "tnom_c": 25.0, "source": "FALLBACK",
+            "tc1_per_c": loc_tc1_p, "tc2_per_c2": loc_tc2, "tc1_cap_per_c": 0.0, "tnom_c": 25.0, "source": "FALLBACK",
         },
         "resistor": {
             "c_sub_ff_um2": round(spec["resistor"]["c_sub_ff_um2"] * cf["dev_c"], 4),
@@ -1232,13 +1619,14 @@ def build_default_unified_db(pdk_id: str = "180nm", corner: str = "TYPICAL") -> 
         },
     }
     db: Dict[str, Any] = {
-        "schema_version": "2.4",
+        "schema_version": "2.5",
         "meta": {
             "pdk_id": pdk_id or nk,
             "node_nm": node_nm,
             "corner": c_norm,
             "corner_derivation": "NATIVE",
             "supported_corners": list(BEOL_CORNER_MATRIX.keys()),
+            "layout_access_style": "HORIZONTAL_COMB",
             "route_taken": "FALLBACK_BASELINE",
             "coverage_pct": 0.0,
             "covered_domains": [],
@@ -3472,10 +3860,12 @@ def synthesize_demo_testkey_spf(
     pdk_id: str = "180nm",
     corner: str = "TYPICAL",
     tool_style: str = "CALIBRE_XRC",
+    temp_c: float = 25.0,
 ) -> str:
     """
     Generate a physically self-consistent synthetic Test-Key `.spf` fixture (Calibre xRC or
-    StarRC DSPF syntax) for zero-PDK self-checking and interactive UI demonstrations.
+    StarRC DSPF syntax) at `temp_c` (with separate MOL/via vs upper-Cu TCR and 0 cap drift)
+    for zero-PDK self-checking, dual-temperature TCR calibration, and interactive demos.
     Explicitly tagged DEMO_SYNTHETIC_FIXTURE in header so it is never confused with silicon data.
     """
     db = build_default_unified_db(pdk_id=pdk_id, corner=corner)
@@ -3490,7 +3880,7 @@ def synthesize_demo_testkey_spf(
     ov23 = db["c_overlap_ff_um2"].get("M2:M3", 0.040)
 
     lines = [
-        f"* [DEMO_SYNTHETIC_FIXTURE] AnalogCoSim V2.0 Test-Key SPF ({pdk_id}, {corner}, style={tool_style})",
+        f"* [DEMO_SYNTHETIC_FIXTURE] AnalogCoSim V2.5 Test-Key SPF ({pdk_id}, {corner}, T={temp_c:.0f}C, style={tool_style})",
         ".SUBCKT ACS_PROCESS_CAL_COUPON VSS VDD",
     ]
     cid = 1
@@ -3500,7 +3890,8 @@ def synthesize_demo_testkey_spf(
         nonlocal cid, rid
         w = mspec["w_min_um"] * w_mult
         r_end = 1.4  # constant pad/port end resistance (must cancel out in 2-length regression!)
-        r_tot = r_end + mspec["r_sq_ohm"] * (length / w)
+        r_sq_t = resistance_at_temp(mspec["r_sq_ohm"], temp_c, float(mspec.get("tc1_per_c", 0.0028)), float(mspec.get("tc2_per_c2", -3.5e-7)))
+        r_tot = r_end + r_sq_t * (length / w)
         c_end = 0.8  # constant pad end cap (must cancel out in 2-length regression!)
         c_tot = c_end + (mspec["c_area_ff_um2"] * w + 2.0 * mspec["c_fringe_ff_um"]) * length
         net = f"TK_ML_{mname}_L{int(length)}_W{int(w_mult)}"
@@ -3559,9 +3950,11 @@ def synthesize_demo_testkey_spf(
         ng = f"TK_MOS_{kind}_W32_NF16_G"
         nd = f"TK_MOS_{kind}_W32_NF16_D"
         ns = f"TK_MOS_{kind}_W32_NF16_S"
-        rg = dspec["k_rg_ohm_um"] * (wf / w_tot)
-        rd = dspec["k_rd_ohm_um"] / w_tot
-        rs = dspec["k_rs_ohm_um"] / w_tot
+        d_tc1 = float(dspec.get("tc1_per_c", 0.00055))
+        d_tc2 = float(dspec.get("tc2_per_c2", 0.0))
+        rg = resistance_at_temp(dspec["k_rg_ohm_um"] * (wf / w_tot), temp_c, d_tc1, d_tc2)
+        rd = resistance_at_temp(dspec["k_rd_ohm_um"] / w_tot, temp_c, d_tc1 * 0.65, d_tc2)
+        rs = resistance_at_temp(dspec["k_rs_ohm_um"] / w_tot, temp_c, d_tc1 * 0.60, d_tc2)
         lines.append(f"*|NET {ng} 10f")
         lines.append(f"*|I (M_{kind}:G M_{kind} G I 0 0 0)")
         lines.append(f"r{rid} {ng}:P M_{kind}:G {rg:.4f}")
@@ -4630,6 +5023,8 @@ def predict_circuit_from_unified_db(
     i_branch_ma: float = 0.0,
     enable_ytree_split: bool = True,
     n_power_towers: int = 1,
+    layout_access_style: str = "HORIZONTAL_COMB",
+    em_auto_bus: bool = True,
 ) -> Dict[str, Any]:
     """
     Stage D (V2.4.0): Decoupled 3-Mode Predictor (Φ_PDK(Corner, Temp) ⊗ G_Layout).
@@ -4749,10 +5144,19 @@ def predict_circuit_from_unified_db(
     tc1_v = float(v1_rec.get("tc1_per_c", 0.0022))
     tc2_v = float(v1_rec.get("tc2_per_c2", -3.0e-7))
 
-    # Single-path trunk column count K (explicit override or auto from max device fingers & branch current)
+    # Single-path trunk column count K + V2.5.0 access style + closed-loop 110C EM bus feedback
+    acc = eval_access_style_factors(layout_access_style)
     max_nf_dev = max([float(d.get("nf", 1.0)) * float(d.get("m", 1.0)) for d in devices if d["type"] == "mos"] or [1.0])
     k_used = float(k_trunk) if (k_trunk is not None and float(k_trunk) >= 1.0) else select_k_trunk(max_nf_dev, i_branch_ma=i_branch_ma, continuous=continuous_solver_mode)
     trunk_tf = unified_trunk_factors(k_used, m_eff=max(2.0, k_used * 2.0))
+    em_bus_eval = eval_em_auto_bus_delta(
+        active_db, i_branch_ma=i_branch_ma, k_trunk=k_used, layer="M4",
+        length_um=max(8.0, 6.0 * k_used), temp_c=temp_c, safety_factor=1.4,
+        continuous=continuous_solver_mode,
+    ) if (em_auto_bus and float(i_branch_ma) > 0.0) else {
+        "triggered": False, "layer": "M4", "w_nom_um": 0.44, "w_eff_um": 0.44,
+        "dw_um": 0.0, "delta_c_out_ff": 0.0, "r_bus_scale": 1.0, "i_per_col_ma": 0.0,
+    }
     power_bus_eval = eval_multitower_vbus_r(active_db, n_towers=max(1, int(n_power_towers)), temp_c=temp_c)
 
     # Estimate overall cell footprint length from actual total transistor width + passive area!
@@ -4792,17 +5196,17 @@ def predict_circuit_from_unified_db(
                 f_dg_dev = f_dg_p if is_p_dev else f_dg_n
                 sc_dev = eval_device_geom_scaling(active_db, is_p=is_p_dev, l_nm=float(p.get("l_nm") or node_nm), nfin=int(p.get("nfin") or 0), f_dg=f_dg_dev)
                 w_on_net += w_u
-                tc1_d = float(dl.get("tc1_per_c", 0.0018))
+                tc1_d = float(dl.get("tc1_per_c", 0.0018)) * acc["local_tc1_scale"]
                 tc2_d = float(dl.get("tc2_per_c2", -3.5e-7))
                 if p["term"] == "G":
-                    c_dev_loc += (float(dl.get("c_gd_ff_um", 0.14)) + float(dl.get("c_gs_ff_um", 0.16)) + float(dl.get("c_gb_ff_um", 0.02))) * w_u * sc_dev["k_cin"] * (1.0 + trunk_tf["c_trunk_extra_frac"])
-                    r25 = float(dl.get("k_rg_ohm_um", 400.0)) * (wf_u / max(w_u, 0.15)) * 0.25 * sc_dev["k_rg"]
+                    c_dev_loc += (float(dl.get("c_gd_ff_um", 0.14)) + float(dl.get("c_gs_ff_um", 0.16)) + float(dl.get("c_gb_ff_um", 0.02))) * w_u * sc_dev["k_cin"] * (1.0 + trunk_tf["c_trunk_extra_frac"]) * acc["c_in_mult"]
+                    r25 = float(dl.get("k_rg_ohm_um", 400.0)) * (wf_u / max(w_u, 0.15)) * 0.25 * sc_dev["k_rg"] * acc["rg_mult"]
                 elif p["term"] == "D":
-                    c_dev_loc += (float(dl.get("c_gd_ff_um", 0.14)) + float(dl.get("c_ds_ff_um", 0.08)) + float(dl.get("c_db_ff_um", 0.12))) * w_u * sc_dev["k_cout"] * (1.0 + 0.85 * trunk_tf["c_trunk_extra_frac"])
-                    r25 = float(dl.get("k_rd_ohm_um", 48.0)) / max(w_u, 0.15) * sc_dev["k_rds"] * trunk_tf["r_trunk_mult"]
+                    c_dev_loc += (float(dl.get("c_gd_ff_um", 0.14)) + float(dl.get("c_ds_ff_um", 0.08)) + float(dl.get("c_db_ff_um", 0.12))) * w_u * sc_dev["k_cout"] * (1.0 + 0.85 * trunk_tf["c_trunk_extra_frac"]) * acc["c_out_mult"] + 0.5 * float(em_bus_eval["delta_c_out_ff"])
+                    r25 = float(dl.get("k_rd_ohm_um", 48.0)) / max(w_u, 0.15) * sc_dev["k_rds"] * trunk_tf["r_trunk_mult"] * acc["rd_mult"] * float(em_bus_eval["r_bus_scale"])
                 else:
-                    c_dev_loc += (float(dl.get("c_gs_ff_um", 0.16)) + float(dl.get("c_ds_ff_um", 0.08)) + float(dl.get("c_sb_ff_um", 0.12))) * w_u * sc_dev["k_cout"]
-                    r25 = float(dl.get("k_rs_ohm_um", 48.0)) / max(w_u, 0.15) * sc_dev["k_rds"]
+                    c_dev_loc += (float(dl.get("c_gs_ff_um", 0.16)) + float(dl.get("c_ds_ff_um", 0.08)) + float(dl.get("c_sb_ff_um", 0.12))) * w_u * sc_dev["k_cout"] * acc["c_out_mult"]
+                    r25 = float(dl.get("k_rs_ohm_um", 48.0)) / max(w_u, 0.15) * sc_dev["k_rds"] * acc["rs_mult"]
                 r_dev_25 = max(r_dev_25, r25)
                 r_dev_t = max(r_dev_t, resistance_at_temp(r25, temp_c, tc1_d, tc2_d))
             elif p["kind"] == "res":
@@ -4879,9 +5283,9 @@ def predict_circuit_from_unified_db(
                 bus_lyrs = list(beol.values())
                 bus_m = bus_lyrs[min(len(bus_lyrs) - 1, 3)] if bus_lyrs else mid_m
                 r_sq_bus = float(bus_m.get("r_sq_ohm", r_sq_25 * 0.4))
-                w_bus_um = max(1.0, 0.45 * k_used, float(bus_m.get("w_min_um", w_min)) * 4.0)
+                w_bus_um = max(1.0, 0.45 * k_used, float(bus_m.get("w_min_um", w_min)) * 4.0, float(em_bus_eval["w_eff_um"]))
                 r_beol_collector = ((k_used - 1.0) / k_used) * (r_sq_bus * (6.0 * k_used) / w_bus_um + v1_r_25 / (2.5 * k_used))
-                r_trunk_25 = max(0.05, round(f_sh * rd_mean + r_beol_collector, 3))
+                r_trunk_25 = max(0.05, round(f_sh * rd_mean * acc["rd_mult"] + r_beol_collector, 3))
                 tc1_yt, tc2_yt = blend_tcr(tc1_m, tc2_m, tc1_v, tc2_v, 0.35)
                 r_trunk_t = resistance_at_temp(r_trunk_25, temp_c, tc1_yt, tc2_yt)
                 safe_dn = re.sub(r"[^A-Za-z0-9_]", "_", dn)
@@ -4908,9 +5312,9 @@ def predict_circuit_from_unified_db(
     dg_mode_str = f"f_dg(P={f_dg_p:.2f},N={f_dg_n:.2f})"
     scs_lines = [
         "// ============================================================================",
-        f"// AnalogCoSim V2.4.0 — Runnable Unified-Physics Layout- & Temperature-Aware Wrapper ({parsed_ckt['subckt']}_PEX_AWARE)",
+        f"// AnalogCoSim V2.5.0 — Runnable Unified-Physics Layout- & Temperature-Aware Wrapper ({parsed_ckt['subckt']}_PEX_AWARE)",
         f"// Unified PDK DB: {(active_db.get('meta') or {}).get('pdk_id','')} | Corner={c_norm} ({(active_db.get('meta') or {}).get('corner_derivation','NATIVE')}) | Eval T={temp_c:.0f}C",
-        f"// Arch={arch.get('arch','planar').upper()} | GateMode={dg_mode_str} | K_trunk={k_used:.2f} | Continuous={bool(continuous_solver_mode)} | CPE_Dedup={'ON' if apply_cpe_dedup else 'OFF'}",
+        f"// Arch={arch.get('arch','planar').upper()} | Access={acc['access_style']}(LAD={acc['lad_sd']}) | GateMode={dg_mode_str} | K_trunk={k_used:.2f} | Continuous={bool(continuous_solver_mode)} | EM_AutoBus={em_bus_eval['triggered']}",
         "// 5-Corner Parametric Reference (pass on XDUT instance, e.g. route_style=0.35 pex_r_scale=1.22 pex_c_scale=1.10):",
         "//   TYPICAL: pex_r_scale=1.00 pex_c_scale=1.00 | CMAX: r=0.90 c=1.20 | CMIN: r=1.12 c=0.82",
         "//   RCMAX  : pex_r_scale=1.22 pex_c_scale=1.10 | RCMIN: r=0.82 c=0.88",
@@ -4928,7 +5332,7 @@ def predict_circuit_from_unified_db(
             role = d.get("role", "RF_CORE")
             role_counts[role] = role_counts.get(role, 0) + 1
             dl = dev_loc.get(d["kind"], {})
-            tc1_d = float(dl.get("tc1_per_c", 0.0018))
+            tc1_d = float(dl.get("tc1_per_c", 0.0018)) * acc["local_tc1_scale"]
             tc2_d = float(dl.get("tc2_per_c2", -3.5e-7))
             if role == "DUMMY_TIED":
                 scs_lines.append(f"  // [DUMMY_TIED] {d['name']} (rail-tied dummy -> emit verbatim)")
@@ -4942,9 +5346,9 @@ def predict_circuit_from_unified_db(
             is_p_dev = d["kind"] == "pmos"
             f_dg_dev = f_dg_p if is_p_dev else f_dg_n
             sc_dev = eval_device_geom_scaling(active_db, is_p=is_p_dev, l_nm=float(d.get("l_nm") or node_nm), nfin=int(d.get("nfin") or 0), f_dg=f_dg_dev)
-            rg = max(0.05, float(dl.get("k_rg_ohm_um", 400.0)) * (wf_u / max(w_u, 0.15)) * 0.25 * sc_dev["k_rg"])
-            rd_full = max(0.05, float(dl.get("k_rd_ohm_um", 48.0)) / max(w_u, 0.15) * sc_dev["k_rds"] * trunk_tf["r_trunk_mult"])
-            rs = max(0.05, float(dl.get("k_rs_ohm_um", 48.0)) / max(w_u, 0.15) * sc_dev["k_rds"])
+            rg = max(0.05, float(dl.get("k_rg_ohm_um", 400.0)) * (wf_u / max(w_u, 0.15)) * 0.25 * sc_dev["k_rg"] * acc["rg_mult"])
+            rd_full = max(0.05, float(dl.get("k_rd_ohm_um", 48.0)) / max(w_u, 0.15) * sc_dev["k_rds"] * trunk_tf["r_trunk_mult"] * acc["rd_mult"] * float(em_bus_eval["r_bus_scale"]))
+            rs = max(0.05, float(dl.get("k_rs_ohm_um", 48.0)) / max(w_u, 0.15) * sc_dev["k_rds"] * acc["rs_mult"])
             # Push-pull Y-tree drain split: local DC drain pillar connects to shared Y-junction node!
             yt_info = ytree_net_map.get(d["d"])
             if yt_info:
@@ -5070,6 +5474,9 @@ def predict_circuit_from_unified_db(
         "f_dg_pmos": round(f_dg_p, 3),
         "f_dg_nmos": round(f_dg_n, 3),
         "k_trunk_used": round(k_used, 3),
+        "layout_access_style": acc["access_style"],
+        "layout_lad_sd": acc["lad_sd"],
+        "em_auto_bus_eval": em_bus_eval,
         "continuous_solver_mode": bool(continuous_solver_mode),
         "ytree_split_nets": list(ytree_net_map.values()),
         "power_bus_eval": power_bus_eval,
@@ -5086,8 +5493,8 @@ def predict_circuit_from_unified_db(
         "nets": net_rows,
         "surrogate_scs": "\n".join(scs_lines),
         "honest_boundary": (
-            f"V2.4.0 物理边界（{c_norm} @ {temp_c:.0f}°C · 金属阻温漂 ×{t_r_factor:.3f} · K_trunk={k_used:.2f}）："
-            "已启用单路径无分段代数公式、推挽互补输出 Y 树纯 AC 干线分流（避免大电流虚假 DC 压降）、4 类混合温漂 TCR、连续双端打栅 f_dg、MOM 零双计外围引线去嵌、串联共扩散拼管识别、Dummy 跳过与 CPE 防双计（Spectre 25.1 零报错语法）；"
+            f"V2.5.0 物理边界（{c_norm} @ {temp_c:.0f}°C · 构型 {acc['access_style']}(LAD={acc['lad_sd']}) · 金属阻温漂 ×{t_r_factor:.3f} · K_trunk={k_used:.2f}）："
+            "已启用单路径无分段代数公式、水平梳状/竖直通孔条构型轴、双温 MOL/Cu TCR 解耦、闭环 110°C EM 自动扩宽反馈、推挽互补输出 Y 树纯 AC 干线分流、连续双端打栅 f_dg、MOM 零双计外围引线去嵌、串联共扩散拼管识别、Dummy 跳过与 CPE 防双计（Spectre 25.1 零报错语法）；"
             "纯原理图阶段走线长度仍具固有不确定性，故节点互联保留 [紧凑..宽松] 包络，切至模式 2/3 可获单点几何复算。"
         ),
         "summary": (

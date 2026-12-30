@@ -1901,6 +1901,11 @@
               <option value="110">110°C</option>
               <option value="125">125°C</option>
             </select>
+            <span>构型</span>
+            <select id="v2AccessStyleSel" class="mini-sel" style="width:112px;" onchange="runV2Predict()">
+              <option value="HORIZONTAL_COMB" selected>Comb (0.72)</option>
+              <option value="VERTICAL_BAR_VIA">Bar-Via (0.93)</option>
+            </select>
             <label style="display:flex;align-items:center;gap:3px;cursor:pointer;">I_br<input type="number" id="v2IBranchIn" value="0" min="0" max="100" step="2" style="width:46px;background:#060b16;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:1px 4px;font-size:10px;" onchange="runV2Predict()" />mA</label>
             <label style="display:flex;align-items:center;gap:3px;cursor:pointer;"><input type="checkbox" id="v2DblGateChk" checked onchange="runV2Predict()" />双边栅</label>
             <label style="display:flex;align-items:center;gap:3px;cursor:pointer;"><input type="checkbox" id="v2ContModeChk" onchange="runV2Predict()" />连续C∞</label>
@@ -1926,20 +1931,21 @@ MN_TAIL VTAIL VBIAS VSS VSS nch w=40u l=0.36u nf=16
         </div>
       </div>
 
-      <!-- V2.4.0 Full-Width Unified Physics Toolbox (GBW tau_sum Advisor / 110C EM<->Cap / 169-pt Continuity) -->
+      <!-- V2.5.0 Full-Width Unified Physics Toolbox (Bar-Via / Multi-nfin / RLOAD_VG_DIFF / Dual-Temp TCR / EM / Continuity) -->
       <div class="card" style="grid-column:1 / -1;margin:0;min-width:0;border-color:rgba(56,189,248,0.5);">
         <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-          <span>STEP 5 · V2.4.0 单路径物理工具箱（0mW GBW τ_Σ 选型 · 110°C EM↔电容红线 · 169点连续优化器审计）</span>
+          <span>STEP 5 · V2.5.0 单路径物理工具箱（Bar-Via / 多 nfin 扫参 · 虚地负载 · 双温 TCR · 110°C EM · C∞ 连续审计）</span>
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            <button class="btn btn-blue" style="padding:2px 8px;font-size:10px;" onclick="runV24GbwAdvise(5)">⚡ 5Ω 低阻(ALL_DG)</button>
-            <button class="btn btn-green" style="padding:2px 8px;font-size:10px;" onclick="runV24GbwAdvise(28)">⚡ 28Ω 中阻(PM_DG_NM_SG)</button>
-            <button class="btn" style="padding:2px 8px;font-size:10px;border-color:#a855f7;color:#e9d5ff;" onclick="runV24GbwAdvise(120)">⚡ 120Ω 高阻(ALL_SG)</button>
-            <button class="btn" style="padding:2px 8px;font-size:10px;border-color:#f59e0b;color:#fde68a;" onclick="runV24EmAudit()">🔥 110°C 22mA EM↔电容</button>
-            <button class="btn" style="padding:2px 8px;font-size:10px;border-color:#38bdf8;color:#bae6fd;" onclick="runV24Continuity()">📈 169点 C∞ 连续性</button>
+            <button class="btn btn-blue" style="padding:2px 8px;font-size:10px;" onclick="runV24GbwAdvise(28,'AUTO',false,'cmos_comp')">⚡ Comb vs Bar-Via</button>
+            <button class="btn btn-green" style="padding:2px 8px;font-size:10px;" onclick="runV24GbwAdvise(8,'VERTICAL_BAR_VIA',true,'cmos_comp')">🧬 CMOS 扫 nfin(→4)</button>
+            <button class="btn" style="padding:2px 8px;font-size:10px;border-color:#a855f7;color:#e9d5ff;" onclick="runV24GbwAdvise(32,'VERTICAL_BAR_VIA',true,'cml_nmos')">🧬 CML 扫 nfin(→6)</button>
+            <button class="btn" style="padding:2px 8px;font-size:10px;border-color:#22c55e;color:#bbf7d0;" onclick="runV25VgAndTcr()">🌡️ 虚地负载 + 双温 TCR</button>
+            <button class="btn" style="padding:2px 8px;font-size:10px;border-color:#f59e0b;color:#fde68a;" onclick="runV24EmAudit()">🔥 110°C EM↔电容</button>
+            <button class="btn" style="padding:2px 8px;font-size:10px;border-color:#38bdf8;color:#bae6fd;" onclick="runV24Continuity()">📈 169点 C∞ 连续</button>
           </div>
         </div>
         <div id="v24ToolboxOut" style="background:#0a1222;border:1px solid #263a5e;border-radius:6px;padding:7px 9px;font-size:10.5px;color:#cbd5e1;line-height:1.5;overflow-x:auto;">
-          点击上方任意按钮即刻运行 V2.4.0 三大单路径物理顾问（0 mW 额外功耗 GBW τ_Σ 打栅选型、110°C EM/IR 压降↔ΔC_gnd 电容联动与多电源塔饱和曲线、169 点 N=24→360 连续优化器平滑审计）。
+          点击上方任意按钮即刻运行 V2.5.0 物理工具箱（Bar-Via vs Comb 0mW 寻优、非对称 P/N 多 nfin 扫参、RLOAD_VG_DIFF 虚地负载、双温 25→110°C MOL/Cu TCR 解耦、110°C EM↔电容红线与 169 点连续性审计）。
         </div>
       </div>
     </div>
@@ -6697,6 +6703,7 @@ async function runV2Predict() {
     const double_gate = !!(document.getElementById("v2DblGateChk") || { checked: true }).checked;
     const continuous_solver_mode = !!(document.getElementById("v2ContModeChk") || { checked: false }).checked;
     const i_branch_ma = Number((document.getElementById("v2IBranchIn") || {}).value || 0);
+    const layout_access_style = (document.getElementById("v2AccessStyleSel") || {}).value || "HORIZONTAL_COMB";
     const apply_cpe_dedup = !!(document.getElementById("v2CpeDedupChk") || { checked: true }).checked;
     const spiceTxt = ((document.getElementById("v2SpiceInput") || {}).value || "").trim();
     const spEl = document.getElementById("v2SpiceInput");
@@ -6709,6 +6716,7 @@ async function runV2Predict() {
       double_gate,
       continuous_solver_mode,
       i_branch_ma,
+      layout_access_style,
       apply_cpe_dedup,
       spice_netlist: spiceTxt,
     });
@@ -6747,25 +6755,64 @@ async function runV2Predict() {
   }
 }
 
-async function runV24GbwAdvise(rDrv) {
+async function runV24GbwAdvise(rDrv, accStyle = "HORIZONTAL_COMB", sweepNfin = false, topo = "cmos_comp") {
   const el = document.getElementById("v24ToolboxOut");
   if (!el) return;
   try {
     let res;
     if (IS_OFFLINE) {
-      const sch = rDrv < 16 ? "ALL_DG" : (rDrv < 42 ? "PM_DG_NM_SG" : "ALL_SG");
-      const bw = rDrv < 16 ? 79.83 : (rDrv < 42 ? 41.99 : 15.75);
-      const gain = rDrv < 16 ? 0.0 : (rDrv < 42 ? 1.16 : 7.80);
-      res = { regime_insight: `离线 V2.4.0 预览（12nm RCMAX @ 110°C · R_drv=${rDrv}Ω）：最优方案 ${sch}，0 mW 额外功耗下估算带宽 ${bw} GHz（较 K=1 ALL_DG +${gain}%）。`, top_candidates: [{ k_trunk: 1, m_col: 8, scheme: sch, c_in_ff: rDrv < 16 ? 42.86 : (rDrv < 42 ? 40.46 : 33.68), r_g_eff_ohm: rDrv < 16 ? 6.59 : (rDrv < 42 ? 9.29 : 17.83), tau_sum_ps: rDrv < 16 ? 1.994 : (rDrv < 42 ? 3.790 : 10.106), est_bw_ghz: bw, em_ok: true }] };
+      if (sweepNfin) {
+        const isCml = topo === "cml_nmos";
+        res = {
+          regime_insight: isCml
+            ? "离线 V2.5.0 预览（12nm CML 纯 NMOS · R_drv=32Ω · VERTICAL_BAR_VIA）：NMOS -15% 外围容减免胜出，最优 nfin=6（44.21 GHz）。"
+            : "离线 V2.5.0 预览（12nm 互补 CMOS · R_drv=8Ω · VERTICAL_BAR_VIA）：PMOS R_g 陡增拦截 nfin=6/8，最优 nfin=4（37.17 GHz）。",
+          top_candidates: isCml
+            ? [{ access_style: "VERTICAL_BAR_VIA", nfin: 6, k_trunk: 1, m_col: 8, scheme: "ALL_SG", c_in_ff: 14.48, r_g_eff_ohm: 6.54, tau_sum_ps: 3.600, est_bw_ghz: 44.21 }]
+            : [{ access_style: "VERTICAL_BAR_VIA", nfin: 4, k_trunk: 1, m_col: 8, scheme: "ALL_DG", c_in_ff: 40.95, r_g_eff_ohm: 4.77, tau_sum_ps: 4.281, est_bw_ghz: 37.17 }],
+        };
+      } else {
+        res = {
+          regime_insight: `离线 V2.5.0 预览（12nm RCMAX @ 110°C · R_drv=${rDrv}Ω · ${accStyle}）：VERTICAL_BAR_VIA (LAD=0.93) 较 HORIZONTAL_COMB 在 0 mW 下带宽提升 +7.55%。`,
+          top_candidates: [
+            { access_style: "VERTICAL_BAR_VIA", nfin: 4, k_trunk: 1, m_col: 8, scheme: "PM_DG_NM_SG", c_in_ff: 36.36, r_g_eff_ohm: 5.85, tau_sum_ps: 3.046, est_bw_ghz: 52.25 },
+            { access_style: "HORIZONTAL_COMB", nfin: 4, k_trunk: 1, m_col: 8, scheme: "PM_DG_NM_SG", c_in_ff: 38.27, r_g_eff_ohm: 7.15, tau_sum_ps: 3.276, est_bw_ghz: 48.58 },
+          ],
+        };
+      }
     } else {
-      res = await apiPost("/api/pdk/v2/gbw_advise", { pdk_id: "12nm", r_drv_ohm: rDrv, r_load_ohm: 55, n_fingers_per_dev: 96, i_branch_ma: 10, corner: "RCMAX", temp_c: 110 });
+      res = await apiPost("/api/pdk/v2/gbw_advise", {
+        pdk_id: "12nm", topology: topo, r_drv_ohm: rDrv, r_load_ohm: 55, n_fingers_per_dev: 96,
+        i_branch_ma: topo === "cml_nmos" ? 16 : 12, corner: "RCMAX", temp_c: 110,
+        layout_access_style: accStyle, sweep_nfin: sweepNfin,
+      });
     }
     const rows = (res.top_candidates || []).slice(0, 4).map((c, i) =>
-      `<tr style="${i === 0 ? 'background:rgba(34,197,94,0.14);font-weight:700;' : ''}"><td>${i === 0 ? '🏆 ' : ''}K=${c.k_trunk}/m=${c.m_col}</td><td><code>${escHtml(c.scheme)}</code></td><td>${c.c_in_ff} fF</td><td>${c.r_g_eff_ohm} Ω</td><td>${c.tau_sum_ps} ps</td><td style="color:#38bdf8;">${c.est_bw_ghz} GHz</td></tr>`
+      `<tr style="${i === 0 ? 'background:rgba(34,197,94,0.14);font-weight:700;' : ''}"><td>${i === 0 ? '🏆 ' : ''}${escHtml(c.access_style || "COMB")}</td><td>${c.nfin ? `nfin=${c.nfin}` : "-"}</td><td>K=${c.k_trunk}/m=${c.m_col}</td><td><code>${escHtml(c.scheme)}</code></td><td>${c.c_in_ff} fF</td><td>${c.r_g_eff_ohm} Ω</td><td>${c.tau_sum_ps} ps</td><td style="color:#38bdf8;">${c.est_bw_ghz} GHz</td></tr>`
     ).join("");
     el.innerHTML = `<div style="color:#86efac;font-weight:700;margin-bottom:4px;">${escHtml(res.regime_insight || "")}</div>` +
-      `<table style="width:100%;border-collapse:collapse;font-size:10px;"><tr style="color:#94a3b8;text-align:left;"><th>砖墙配置</th><th>打栅方案</th><th>C_IN</th><th>R_g,eff</th><th>τ_Σ</th><th>估算带宽</th></tr>${rows}</table>`;
+      `<table style="width:100%;border-collapse:collapse;font-size:10px;"><tr style="color:#94a3b8;text-align:left;"><th>构型</th><th>nfin</th><th>砖墙配置</th><th>打栅方案</th><th>C_IN</th><th>R_g,eff</th><th>τ_Σ</th><th>估算带宽</th></tr>${rows}</table>`;
   } catch (e) { showToast("GBW 选型失败: " + e.message); }
+}
+
+async function runV25VgAndTcr() {
+  const el = document.getElementById("v24ToolboxOut");
+  if (!el) return;
+  try {
+    let vg, tcr;
+    if (IS_OFFLINE) {
+      vg = { summary: "中心虚地单开关 RLOAD_VG_DIFF（21 条/臂 · 间距 1.20µm）：热节点有效容 14.32 -> 9.83 fF（含 2×奇模 C_pn=1.41 fF），削减开关热端寄生 +4.49 fF (+31.4%)。" };
+      tcr = { summary: "双温 (25→110°C) TCR 解耦完成：局部 MOL/通孔均值 0.000375/°C vs 上层金属均值 0.001965/°C（比值 5.2×），电容温漂 0.000000/°C。" };
+    } else {
+      [vg, tcr] = await Promise.all([
+        apiPost("/api/pdk/v2/vg_load", { pdk_id: "12nm", corner: "RCMAX", temp_c: 110 }),
+        apiPost("/api/pdk/v2/dual_temp_tcr", { pdk_id: "12nm", corner: "RCMAX" }),
+      ]);
+    }
+    el.innerHTML =
+      `<div style="color:#7dd3fc;font-weight:700;margin-bottom:4px;">⚡ ${escHtml(vg.summary || "")}</div>` +
+      `<div style="color:#86efac;font-weight:700;">🌡️ ${escHtml(tcr.summary || "")}</div>`;
+  } catch (e) { showToast("V2.5 虚地负载/双温 TCR 失败: " + e.message); }
 }
 
 async function runV24EmAudit() {

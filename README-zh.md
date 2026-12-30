@@ -4,7 +4,7 @@
 
 **中文** | [English](README.md) | [⚡ 极简独立版 (`AnalogCoSim-Lite`)](https://github.com/haizhang040308-cmyk/AnalogCoSim-Lite) | [📖 保姆级全图文用户说明书（13张实机标注图）](docs/USER_MANUAL_ZH.md) | [⚡ 在线试玩（GitHub Pages）](https://haizhang040308-cmyk.github.io/AnalogCoSim/) | [🚀 零安装驾驶舱试玩](https://haizhang040308-cmyk.github.io/AnalogCoSim/demo_snapshot.html) | [📰 公众号全套宣传图文与资料](docs/publicity/EP02_Article.md) | [📐 架构取舍](docs/decisions.md) | [🛡️ 安全边界](SECURITY.md)
 
-**理念与简介**：`AnalogCoSim`（**V2.4.0**）不制造“AI 替代芯片工程师”的焦虑，而是致力于把**“后仿的物理掌控感”提前装进模拟 / 射频 / 高速 IC 工程师的前仿桌面**。它是一套 **100% 纯 Python 3 标准库实现**（零 `pip` / `npm` 依赖，兼容断网老 CentOS 7，无需 Virtuoso 即可启动）的开源协同平台，现已升级为 **V2.4.0 单路径统一物理架构**：涵盖**单路径无分段代数公式与 $C^\infty$ 连续优化器模式、推挽互补 Y 树纯 AC 干线分流、4 类混合温漂 TCR、0 mW 额外功耗 GBW $\tau_\Sigma$ 选型顾问、`110 °C` EM↔压降↔电容联动红线、多工艺角原厂分角实读与 8 区正交 Test-Key（含 LOO 防偷看交叉验证）**，并打通画布 Auto 收紧、GDSII/StarRC 三轨消融、2.5D 电感并回与独立只读监理（2 轮熔断），内置 **12 个标准 MCP 工具**。
+**理念与简介**：`AnalogCoSim`（**V2.5.0**）不制造“AI 替代芯片工程师”的焦虑，而是致力于把**“后仿的物理掌控感”提前装进模拟 / 射频 / 高速 IC 工程师的前仿桌面**。它是一套 **100% 纯 Python 3 标准库实现**（零 `pip` / `npm` 依赖，兼容断网老 CentOS 7，无需 Virtuoso 即可启动）的开源协同平台，现已升级为 **V2.5.0 单路径统一物理架构**：涵盖**水平梳状/竖直通孔条接入构型物理轴、双温 `25→110 °C` 局部 MOL/通孔 vs 上层铜 TCR 解耦、等总鳍数 (`0 mW`) 非对称 P/N 多 `nfin (2/4/6/8)` 扫参、闭环 `110 °C` EM 自动扩宽干线反馈、中心虚地单开关差分负载 `RLOAD_VG_DIFF`、`PoisonLegacyDict` 纯净性守卫、$C^\infty$ 连续优化器模式、推挽互补 Y 树纯 AC 干线分流、多工艺角原厂分角实读与 8 区正交 Test-Key（含 LOO 防偷看交叉验证）**，并打通画布 Auto 收紧、GDSII/StarRC 三轨消融、2.5D 电感并回与独立只读监理（2 轮熔断），内置 **12 个标准 MCP 工具**。
 
 ---
 
@@ -49,24 +49,26 @@
 
 ---
 
-## 3. V2.4.0 六大实战场景一键展示 + 两大 130nm 公开 Benchmark（零 NDA）
+## 3. V2.5.0 八大实战场景一键展示 + 两大 130nm 公开 Benchmark（零 NDA）
 
 无需商业 PDK 或 Cadence License，本机 Python 3 在 **< 1 秒** 内完整复现全部实测数据：
 
 ```bash
-python3 examples/run_v24_showcase.py      # 一键运行 V2.4.0 六大统一物理实战案例（180nm / 28nm / 12nm）
+python3 examples/run_v25_showcase.py      # 一键运行 V2.5.0 八大统一物理实战案例（180nm / 28nm / 12nm）
 python3 examples/case1_130nm_wideband_pex_ablation/run_case1_repro.py
 python3 examples/case2_supervisor_fake_postsim_fuse/run_case2_repro.py
 ```
 
-| # | 节点 / 电路场景 | V2.4.0 升级能力 | 实跑输出亮点 |
+| # | 节点 / 电路场景 | V2.4.0 / V2.5.0 升级能力 | 实跑输出亮点 |
 |---|---|---|---|
 | **1** | `180nm` 折叠共源共栅运放 | 双角原厂同载 (`typical/rules` + `rcworst/rules`) + `CMAX` 正交推算 + 共扩散/Dummy 保护 | `TYPICAL` 与 `RCMAX` 均 `NATIVE_RULE_FILE`；`CMAX` `R↓0.072 / C↑0.0384`；`STACK_MID` `[2.36..2.45] fF`；`MOM_0DC=True` |
 | **2** | `28nm` 28 mA 推挽驱动核 | 自动 `K=3` Y 树纯 AC 干线分流 + 多电源塔 $R_{\text{floor}} + R_1/N$ 饱和曲线 | `R_trunk(110°C)=4.394 Ω`，免除 **`246.09 mV/支路`** 虚假 DC 压降；电源塔 `N=1→4→8`：`24.65 → 8.86 → 6.23 Ω` |
-| **3** | `12nm` 高速级 (`110 °C`) | 0 mW 额外功耗 GBW $\tau_\Sigma$ 几何选型（前级内阻 `R_drv` 扫参 + `CMOS`/`CML`） | `5Ω→ALL_DG (79.83 GHz)`；`28Ω→PM_DG_NM_SG (+1.16%)`；`120Ω→ALL_SG (+7.80%)`；`CML 45Ω→ALL_SG (+5.20%)` |
+| **3** | `12nm` 高速级 (`110 °C`) | 0 mW 额外功耗 GBW $\tau_\Sigma$ 几何选型（前级内阻 `R_drv` 扫参 + `CMOS`/`CML`） | `5Ω→ALL_DG`；`28Ω→PM_DG_NM_SG`；`120Ω→ALL_SG`；`CML 45Ω→ALL_SG` |
 | **4** | `12nm` 169 点扫参 (`N=24..360`) | 离散整数 `K` 阶跃悬崖 vs `continuous_solver_mode` ($C^\infty$) | `N=132→134`：离散 `ΔRd=17.22% / ΔC=12.17%` → 连续 **`1.22% / 1.71%`** (`K_eff 1.000→3.469`, `PASS`) |
 | **5** | `12nm` 22 mA 高流走线 | `110 °C` EM / IR 压降 ↔ 加宽线宽 ↔ `ΔC_gnd` 电容代价联动 | `M3 (0.88µm) FAIL 0.11× → W_rec=11.79µm (IR 469.9→35.1mV, +9.00fF)`；`M8 (2.5µm) PASS 1.59× (8.3mV)` |
 | **6** | `12nm/180nm` 8区 Test-Key | 3 线宽 OLS ($R^2$) + `2×L`/减鳍双线性 + MOM 零双计 + LOO + 四温温漂 vs 功能电路混叠反例 | 反演 `36` 项、M1 OLS **`R²=1.0`**、`MOM c_area_extra=0.0`、LOO `4.37%/4.4%`；功能电路反提亮 **`HIGH`** 红灯 |
+| **7** | `12nm` 接入构型 + 双温 TCR + EM 自扩宽 + 中心虚地负载 | `Comb (0.72)` vs `Bar-Via (0.93)` + `25→110 °C` MOL/Cu TCR + EM 自扩宽 + `RLOAD_VG_DIFF` | `Bar-Via` **`48.58 → 52.25 GHz (+7.55%)`**；TCR `0.000375` vs `0.001965/°C` (**`5.2×`**)；`M6` 扩宽 `0.56→3.56µm (+0.93fF)`；`RLOAD_VG_DIFF` 省容 **`+4.49 fF (+31.4%)`** |
+| **8** | `12nm` 非对称多 `nfin` (`2/4/6/8`) + 纯净守卫 | 等总鳍数 (`0 mW`) P/N 差异扫参 + `PoisonLegacyDict` 旧表拦截守卫 | 互补 CMOS 锁定 **`nfin=4`** (`37.17 GHz`)；纯 NMOS CML 在 **`nfin=6`** (`44.21 GHz`) 胜出；旧残余键访问立即抛错拦截 |
 
 - **130nm 案例 1（前仿预估 → 二进制 GDSII/SPF 解析 → 三轨消融 → `.spf` 误差校准闭环）**：零版图预判 `MID_P` RCMAX **`39.22 fF / 7.80 GHz`** vs 实提 **`44.6 fF / 7.75 GHz`**（仅差 `0.05 GHz`），自动反推校准系数 `k_c_gnd=1.018, k_c_cpl=1.269`；三轨消融证伪走线电阻（电容占 `95.0%`），零增功耗移线救回 `7.75 → 10.50 GHz`；ERC 抓出 `1` 处 `SOFT_CONNECT_PWELL` 真隐患并过滤 `2` 处 Dummy。
 - **130nm 案例 2（确定性防呆护栏 + 2 轮熔断 + GSGSG T-Coil）**：Round 1 单次拦住 5 项 P0 假后仿/容差/覆盖疏漏，Round 2 触发 **2 轮熔断** 呈交 `2,760` 字三段式中文简报，Round 3 补齐验证零违例放行；EMX 无源性 `max_sv=0.96329 <= 1.01`；`100 µm` GSGSG T-Coil 将带宽从 `25.2` 拓至 **`62.5 GHz`**。

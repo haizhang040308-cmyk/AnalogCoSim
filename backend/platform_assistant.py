@@ -172,7 +172,13 @@ KNOWLEDGE_BASE: Dict[str, Dict[str, str]] = {
         "title": "V2.4.0 新增：推挽 Y 树分流 / 0mW GBW τ_Σ 顾问 / 110°C EM↔电容红线 / C∞ 连续优化器模式",
         "meaning": "① 推挽互补输出自动拆出纯 AC 共享干线（R_ytrunk，净直流 0 mA），彻底解决大电流驱动核把共享干线误串在直流支路导致的假 V_DS 坍塌；② GBW 顾问在锁死总宽长比（0 mW 额外功耗）下，依据前级驱动内阻 R_drv 自动在 ALL_DG / PM_DG_NM_SG / ALL_SG 间找到最小 τ_Σ 几何方案；③ EM 顾问核算 110°C 载流裕度并同步给出加宽后的 IR 压降收益与 ΔC_gnd 电容代价；④ continuous_solver_mode 用软连续松弛消除整数分栏在 N=132→134 处的 17% 阶跃悬崖。",
         "impact": "打通「零版图寄生预估」与「自动梯度优化 / 高速大电流流片设计」之间的最后一道物理障碍。",
-        "advice": "打开「⚡ 前仿试算台 → 🏗️ 新工艺建库 (V2.4)」拉到页面底部即可直接运行三大 V2.4.0 物理工具箱，或命令行运行 python examples/run_v24_showcase.py 一键复现 6 大工程实例。",
+        "advice": "打开「⚡ 前仿试算台 → 🏗️ 新工艺建库 (V2.5)」拉到页面底部即可直接运行 V2.4/V2.5 物理工具箱，或命令行运行 python examples/run_v25_showcase.py 一键复现 8 大工程实例。",
+    },
+    "V25_BARVIA_NFIN_DUALTEMP_TCR": {
+        "title": "V2.5.0 新增：Bar-Via 接入构型轴 / 双温 MOL-vs-Cu TCR 解耦 / 非对称多 nfin (2/4/6/8) / 中心虚地负载 / 纯净性守卫",
+        "meaning": "① 把有源区「水平梳状 (HORIZONTAL_COMB, LAD=0.72)」与「竖直通孔条 (VERTICAL_BAR_VIA, LAD=0.93)」显式纳入物理参数轴，0 mW 额外功耗即可评估局部 R_d/R_g 降幅与 +7.55% 带宽增益；② 支持 25→110°C 双温 Test-Key 自动分离低阻温漂 MOL/通孔 (~0.000375/°C) 与上层铜 (~0.001965/°C, 5.2×)；③ 等总鳍数 (0 mW) 非对称 P/N 多 nfin 扫参：互补 CMOS 因 PMOS R_g 陡增锁定 nfin=4，纯 NMOS CML 凭 -15% 外围容减免在 nfin=6 胜出；④ 闭环 110°C EM 自动扩宽干线回算 ΔC_out、中心虚地单开关差分负载 RLOAD_VG_DIFF (+31.4% 省容，含 2× 奇模耦合) 与 PoisonLegacyDict 旧表拦截守卫。",
+        "impact": "从“单一静态版图风格假设”跃升为“接入构型 × 温漂解耦 × 多鳍数 × 闭环 EM × 差分虚地负载”的全维度零功耗架构寻优引擎。",
+        "advice": "点击下方直达「🏗️ V2.5.0 新工艺建库与物理工具箱」，可一键对比 Bar-Via 构型、CMOS/CML 多 nfin 扫参、RLOAD_VG_DIFF 与双温 TCR 解耦。",
     },
     "SILICON_180NM_CLOSED_LOOP": {
         "title": "180nm 实测闭环与「为什么不能拿功能电路直接跨模块反提」",
@@ -221,6 +227,7 @@ def _match_knowledge_hits(question: str, ui_context: Dict[str, Any]) -> List[Dic
         (["DEV/SHM", "SHM", "NUTBIN", "AHDLLIBDIR", "ALTERGROUP", "4工艺角", "四工艺角", "并发加速", "多角加速"], "FAST_4CORNER_SIGNOFF"),
         (["三路", "TEST-KEY", "TESTKEY", "测试结构", "正交", "ITF", "ICT", "IRCX", "ASSURA", "PROCFILE", "P2LVS", "EMX", ".PROC", "LAYERMAP", "温漂", "TC1", "RCMAX", "工艺角", "加密", "BEGINHIDE", "混合标定", "精度验证", "串联", "共扩散", "DUMMY", "0个参数", "0 参数", "任意网表", "CALIBRE XRC", "XRC", "新工艺建库", "8区", "LOO"], "PDK_V2_THREE_PATH_TESTKEY"),
         (["Y树", "Y-TREE", "推挽", "GBW顾问", "TAU_SUM", "PM_DG", "单端栅", "连续优化", "CONTINUOUS", "132", "EM红线", "电迁移", "多电源塔", "R_FLOOR", "MOM零双计", "V2.4"], "V24_UNIFIED_PHYSICS_ADVISOR"),
+        (["BAR-VIA", "BARVIA", "竖直通孔", "水平梳", "LAD", "双温", "MOL", "NFIN", "多鳍", "虚地", "RLOAD_VG", "VG_DIFF", "POISON", "纯净守卫", "自动扩宽", "V2.5"], "V25_BARVIA_NFIN_DUALTEMP_TCR"),
         (["180NM", "421%", "421.3", "布线混叠", "布线污染", "跨模块反提", "比较器", "AMP_2ND", "闭环实测"], "SILICON_180NM_CLOSED_LOOP"),
     ]
     if not hits:
@@ -574,13 +581,13 @@ def answer_platform_question(
             },
         })
 
-    if any(k in q_low for k in ("test-key", "testkey", "新工艺建库", "三路", "emx", ".proc", "assura", "procfile", "xrc", "ircx", "ict", "温漂", "工艺角", "421", "布线混叠", "布线污染", "任意网表", "闭环", "y树", "y-tree", "推挽", "gbw顾问", "tau_sum", "连续优化", "em红线", "多电源塔", "v2.4", "8区")):
+    if any(k in q_low for k in ("test-key", "testkey", "新工艺建库", "三路", "emx", ".proc", "assura", "procfile", "xrc", "ircx", "ict", "温漂", "工艺角", "421", "布线混叠", "布线污染", "任意网表", "闭环", "y树", "y-tree", "推挽", "gbw顾问", "tau_sum", "连续优化", "em红线", "多电源塔", "v2.4", "v2.5", "8区", "bar-via", "barvia", "nfin", "虚地", "rload_vg", "双温", "poison")):
         proposed_actions = [a for a in proposed_actions if (a.get("params") or {}).get("presim_tab") != "v2db"]
         proposed_actions.insert(0, {
             "action_id": "nav_presim_v2db",
             "type": "ui_navigate",
             "risk": "READ_ONLY",
-            "label": "🏗️ 直达「V2.4.0 新工艺建库 / Y树分流 / GBW·EM 顾问 / 8区 Test-Key」",
+            "label": "🏗️ 直达「V2.5.0 新工艺建库 / Bar-Via·多 nfin·虚地负载·双温 TCR 工具箱」",
             "params": {"modal": "presim", "presim_tab": "v2db"},
         })
 
